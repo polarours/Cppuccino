@@ -14,7 +14,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/polarours/Cppuccino?style=flat-square"></a>
 </p>
 
-<p align="center"><a href="https://polarours.github.io/Cppuccino/">文档站</a> · <a href="https://polarours.github.io/Cppuccino/arcade/">街机模式</a> · <a href="https://polarours.github.io/Cppuccino/arcade/camp/">UB 训练营</a> · <a href="https://polarours.github.io/Cppuccino/lab/">实验</a> · <a href="https://github.com/polarours/Cppuccino/actions">Actions</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://polarours.github.io/Cppuccino/">文档站</a> · <a href="https://polarours.github.io/Cppuccino/docs/中文版/失败图谱/">失败图谱</a> · <a href="https://polarours.github.io/Cppuccino/arcade/">街机模式</a> · <a href="https://polarours.github.io/Cppuccino/arcade/camp/">UB 训练营</a> · <a href="https://polarours.github.io/Cppuccino/lab/">实验</a> · <a href="https://github.com/polarours/Cppuccino/actions">Actions</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="LICENSE">MIT</a></p>
 
 <p align="center">
   <a href="https://polarours.github.io/Cppuccino/arcade/"><img src="assets/images/arcade-hero-zh.png" alt="Cppuccino 街机：选择关卡、进入 UB 训练营，或回到阅读模式" width="860"></a>
@@ -34,7 +34,7 @@
 
 | 类别 | 数量 |
 |------|------|
-| 文档 | 140 篇（70 英文 + 70 中文） |
+| 文档 | 142 篇（71 英文 + 71 中文） |
 | 陷阱 | 74 篇（37 英文 + 37 中文） |
 | 示例 | 161 个可运行示例 |
 | 项目 | 151 个项目，横跨 43 个阶段 |

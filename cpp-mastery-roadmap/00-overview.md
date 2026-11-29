@@ -93,6 +93,7 @@ Read:
 - [RAII and Exception Safety](../docs/en/raii-and-exception-safety.md)
 - [The True Semantics of `const`](../docs/en/the-true-semantics-of-const.md)
 - [Undefined Behavior](../docs/en/undefined-behavior.md)
+- [C++ Failure Atlas](../docs/en/failure-atlas.md)
 - [Rule of Zero, Rule of Three, and Rule of Five](../docs/en/rule-of-zero-three-five.md)
 - [Lvalue References](../docs/en/lvalue-references.md)
 - [Rvalue References](../docs/en/rvalue-references.md)

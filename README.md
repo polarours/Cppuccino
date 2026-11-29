@@ -14,7 +14,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/polarours/Cppuccino?style=flat-square"></a>
 </p>
 
-<p align="center"><a href="https://polarours.github.io/Cppuccino/">Documentation</a> · <a href="https://polarours.github.io/Cppuccino/arcade/">Arcade</a> · <a href="https://polarours.github.io/Cppuccino/arcade/camp/">UB Camp</a> · <a href="https://polarours.github.io/Cppuccino/lab/">Labs</a> · <a href="https://github.com/polarours/Cppuccino/actions">Actions</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://polarours.github.io/Cppuccino/">Documentation</a> · <a href="https://polarours.github.io/Cppuccino/docs/en/failure-atlas/">Failure Atlas</a> · <a href="https://polarours.github.io/Cppuccino/arcade/">Arcade</a> · <a href="https://polarours.github.io/Cppuccino/arcade/camp/">UB Camp</a> · <a href="https://polarours.github.io/Cppuccino/lab/">Labs</a> · <a href="https://github.com/polarours/Cppuccino/actions">Actions</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="LICENSE">MIT</a></p>
 
 <p align="center">
   <a href="https://polarours.github.io/Cppuccino/arcade/"><img src="assets/images/arcade-hero-en.png" alt="Cppuccino Arcade: choose a stage, enter the UB Training Camp, or return to Read Mode" width="860"></a>
@@ -34,7 +34,7 @@ Counts are recomputed by `tools/check_stats.py`, so they stay in step with the r
 
 | Category | Count |
 |----------|-------|
-| Documentation | 140 articles (70 en + 70 zh) |
+| Documentation | 142 articles (71 en + 71 zh) |
 | Pitfalls | 74 articles (37 en + 37 zh) |
 | Examples | 161 runnable examples |
 | Projects | 151 projects across 43 stages |

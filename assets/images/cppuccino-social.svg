@@ -34,14 +34,14 @@
 
   <g font-family="DejaVu Sans, sans-serif" fill="#d8c7ad">
     <text x="76" y="474" font-size="25">One C++ idea, in two languages, with runnable proof.</text>
-    <text x="76" y="510" font-size="20" fill="#a9967c">140 articles · 74 pitfalls · 161 examples · 151 projects.</text>
+    <text x="76" y="510" font-size="20" fill="#a9967c">142 articles · 74 pitfalls · 161 examples · 151 projects.</text>
   </g>
 
   <line x1="76" y1="544" x2="1124" y2="544" stroke="#c8a06a" stroke-opacity="0.65" stroke-width="1"/>
 
   <g font-family="DejaVu Sans Mono, monospace">
     <g fill="#f5e9d6" font-size="27">
-      <text x="76" y="581">140</text>
+      <text x="76" y="581">142</text>
       <text x="330" y="581">74</text>
       <text x="560" y="581">161</text>
       <text x="800" y="581">975</text>

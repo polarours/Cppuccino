@@ -237,10 +237,26 @@ jobs:
           path: coverage.xml
           retention-days: 7
 
+  atlas:
+    name: failure atlas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install the C++ toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++
+
+      - name: Verify every broken/fixed claim
+        run: python3 tools/verify_failure_claims.py
+
   ci:
     name: CI
     # One required check for branch protection instead of every matrix shard.
-    needs: [build, sanitize, races, demos, coverage, tinyshell]
+    needs: [build, sanitize, races, demos, coverage, tinyshell, atlas]
     if: always()
     runs-on: ubuntu-latest
     steps:
