@@ -100,6 +100,12 @@ WORLDS = [
 
 NAV_GROUPS = [
     {
+        'key': 'reference',
+        'en': 'Reference',
+        'zh': '参考',
+        'keywords': ['failure-atlas', '失败图谱'],
+    },
+    {
         'key': 'modern',
         'en': 'Modern C++',
         'zh': '现代 C++',
@@ -166,7 +172,7 @@ NAV_GROUPS = [
 ]
 
 NAV_DISPLAY_ORDER = ['foundations', 'modern', 'design', 'architecture',
-                     'systems', 'craft']
+                     'systems', 'craft', 'reference']
 
 # A few pages are the intended on-ramp, not alphabetical entries. Keep them
 # first inside their group without inventing a second ordering system.
@@ -641,9 +647,13 @@ def validate_directory_links() -> None:
             raw = target.partition('#')[0]
             if not raw.endswith('/'):
                 continue
-            resolved = (path.parent / raw).resolve()
+            if raw.startswith('/'):
+                resolved = (SITE / raw.lstrip('/')).resolve()
+            else:
+                resolved = (path.parent / raw).resolve()
             if not ((resolved / 'index.md').is_file() or
-                    (resolved / 'index.html').is_file()):
+                    (resolved / 'index.html').is_file() or
+                    (resolved.parent / (resolved.name + '.md')).is_file()):
                 broken.append(f'{path.relative_to(SITE)} -> {target}')
     if broken:
         raise SystemExit('directory links without an index page:\n  ' +

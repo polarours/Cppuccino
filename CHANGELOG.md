@@ -70,6 +70,11 @@ readers and for stable references.
 - Added `.editorconfig`, `.clang-format`, `.clang-tidy` and `CITATION.cff`, plus
   a single `CI` aggregator check so branch protection can require one stable
   job instead of every matrix shard.
+- Added the bilingual **C++ Failure Atlas**: eight minimal broken/fixed pairs
+  covering lifetime, iterator, race, ownership, bounds, `string_view`, virtual
+  destruction and downcast failures. `tools/verify_failure_claims.py` compiles
+  and runs every pair with the declared sanitizer, and the Build workflow now
+  fails if a claim stops reproducing.
 
 ## [1.0.0] - 2026-11-25
 

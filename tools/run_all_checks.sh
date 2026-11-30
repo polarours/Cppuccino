@@ -60,6 +60,9 @@ run "documentation: relative links" \
 run "documentation: examples compile and run" \
     python3 tools/check_doc_examples.py
 
+run "failure atlas: every broken/fixed claim reproduces" \
+    python3 tools/verify_failure_claims.py
+
 run "examples: compile and run" \
     python3 tools/check_examples.py --run
 

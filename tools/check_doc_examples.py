@@ -215,6 +215,13 @@ def check(path, sanitizer=None):
     keeps the run minimal and avoids dragging in an unrelated earlier
     example that happens to declare the same types.
     """
+    text = open(path, encoding='utf-8', errors='replace').read()
+    # The Failure Atlas deliberately contains programs that fail under a
+    # sanitizer; verify_failure_claims.py runs those pairs with their
+    # declared flags.  Treating the page as one assembled example would
+    # concatenate unrelated mains and report a false failure.
+    if '<!-- atlas:' in text:
+        return 'skip', 'covered by verify_failure_claims.py'
     bl = blocks(path)
     starts = candidate_starts(bl)
     if not starts:

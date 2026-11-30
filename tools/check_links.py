@@ -152,8 +152,20 @@ def main():
             total += 1
             if raw.startswith('/'):
                 resolved = os.path.join(root, raw.lstrip('/'))
+                # Static Play pages live under site-src/ in the repository and
+                # are copied to the site root during assembly.
+                if not os.path.exists(resolved):
+                    static = os.path.join(root, 'site-src', raw.lstrip('/'))
+                    if os.path.exists(static):
+                        resolved = static
             else:
                 resolved = os.path.normpath(os.path.join(os.path.dirname(path), raw))
+            # MkDocs serves article.md at /article/; a repository-side check
+            # has no HTML tree, so accept the matching Markdown source.
+            if raw.endswith('/'):
+                candidate = resolved.rstrip('/') + '.md'
+                if os.path.isfile(candidate):
+                    resolved = candidate
             if not os.path.exists(resolved):
                 # Is the target inside a submodule that was not checked out?
                 inside = [s for s in unpopulated
