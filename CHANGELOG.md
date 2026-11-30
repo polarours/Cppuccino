@@ -75,6 +75,10 @@ readers and for stable references.
   destruction and downcast failures. `tools/verify_failure_claims.py` compiles
   and runs every pair with the declared sanitizer, and the Build workflow now
   fails if a claim stops reproducing.
+- Added a content-audit inventory (`docs/quality/content-audit.md`) generated
+  by `tools/audit_content.py`, and rewrote the const-correctness and lvalue
+  reference articles with standard references, corrected `mutable` guidance,
+  and explicit lifetime trade-offs.
 
 ## [1.0.0] - 2026-11-25
 
