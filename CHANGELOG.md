@@ -76,9 +76,13 @@ readers and for stable references.
   and runs every pair with the declared sanitizer, and the Build workflow now
   fails if a claim stops reproducing.
 - Added a content-audit inventory (`docs/quality/content-audit.md`) generated
-  by `tools/audit_content.py`, and rewrote the const-correctness and lvalue
-  reference articles with standard references, corrected `mutable` guidance,
-  and explicit lifetime trade-offs.
+  by `tools/audit_content.py`, and rewrote the const-correctness,
+  lvalue-reference, ownership/lifetime, undefined-behavior, data-race,
+  iterator-invalidation, dangling-`string_view`, dangling-pointer, and
+  dangling-lambda-capture articles with standard references, corrected
+  `mutable`/lifetime guidance, a measured signed-overflow optimization, and
+  explicit storage-duration, happens-before, invalidation, null-termination,
+  use-after-free, and ownership trade-offs.
 
 ## [1.0.0] - 2026-11-25
 

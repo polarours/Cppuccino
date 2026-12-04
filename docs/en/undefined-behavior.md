@@ -1,248 +1,322 @@
-# Undefined Behavior — Hidden Traps in C++
+# Undefined Behavior
 
-## 1. Introduction
+Undefined behavior (UB) is not "a wrong answer". It is a program state in which
+the C++ standard imposes no requirements on the implementation. The program may
+appear to work, crash, print nothing, or be optimized into something that no
+longer resembles the source. The standard's definition is deliberately blunt:
 
-### 1.1 What Is Undefined Behavior?
+> **undefined behavior**: behavior for which this document imposes no
+> requirements.
 
-Undefined Behavior (UB) is a core concept in C++. It refers to program operations for which the C++ standard does not define the result or behavior.
+That is stronger than "the result is unspecified". The standard does not merely
+leave a value open; it places no obligation on the implementation at all.
 
-From the language standard:
+## 1. UB, Unspecified, and Implementation-Defined Are Different
 
-> When a program executes an operation whose result is not specified by the standard, its behavior is undefined.
+These terms are often mixed up, but they describe different contracts.
 
-In engineering terms:
+| Category | Is the program valid? | What the implementation may do | Example |
+|---|---|---|---|
+| Undefined behavior | No; the standard imposes no requirements | Anything, including a trap, wrong value, or optimization based on the assumption that this path is unreachable | Signed overflow, out-of-bounds access, use after free |
+| Unspecified behavior | Yes | Choose any allowed behavior; it need not document the choice and need not be consistent | Some evaluation-order details |
+| Implementation-defined behavior | Yes | Choose a behavior and document it | The size of `int`; whether `char` is signed |
+| Ill-formed program | No; a diagnostic is required (with limited exceptions) | Reject the program, possibly after a diagnostic | A type error that the compiler can see |
 
-- The compiler does not need to produce any sensible result.
-- The compiler may assume "this situation never happens."
-- All consequences are on the programmer.
+The practical difference matters:
 
-Once UB is triggered, the program has left the protection of the language.
+- A program with UB is not a valid program with an unlucky result. The compiler
+  is allowed to assume the UB path never executes.
+- A program with unspecified behavior is still valid. The implementation may
+  choose differently, but it cannot use the choice to break unrelated code.
+- A program with implementation-defined behavior is valid and portable only if
+  you account for the documented choice.
 
-So why does C++ allow UB to exist?
+"UB can do anything" does not mean every UB is optimized into a disaster. Many
+UBs are caught by a sanitizer, a warning, or a crash. The danger is that none of
+those outcomes is guaranteed, and the behavior can change when the compiler,
+flags, or surrounding code changes.
 
-### 1.2 Why C++ Allows Undefined Behavior
+## 2. Why UB Exists
 
-This is not because C++ is poorly designed. Quite the opposite:
+UB is not an accident of C++'s age. It is a trade-off between performance,
+portability, and low-level control. Some operations are cheap on one machine and
+expensive or impossible to define uniformly on another; some optimizations are
+only valid if the compiler may assume the program never enters a broken state.
 
-> UB is the price C++ pays for extreme performance and expressive power.
+The important optimization rule is:
 
-C++ was born in the 1980s. Its goal was not "safe" or "modern" programming, but higher-level abstraction without giving up performance or low-level control. It inherited C's close-to-hardware philosophy while adding classes, RAII, a type system, and templates to make large codebases maintainable. That starting point forces a trade-off between performance and safety.
+> If executing a path would cause UB, the compiler may assume that path is never
+> taken.
 
-C++ neither can nor tries to hide all low-level details. Object lifetime, memory layout, aliasing, pointer arithmetic—many of these map directly to hardware instructions. For behaviors that hardware can perform but the language cannot define uniformly across all platforms and implementations, C++ marks them as UB instead of adding runtime checks or restricting expression.
+This is not a license to miscompile a valid program. It is a license to remove
+checks that only protect a path the language says cannot happen.
 
-This is a deliberate trade-off: UB gives compilers room to optimize by assuming "the program is correct," which enables highly efficient code; it also shifts responsibility to engineers to respect ownership, lifetime, and object semantics. That balance lets C++ power OS kernels, compilers, HPC, and real-time systems where performance is critical.
+### A measured example: the guard is too late
 
-UB is therefore not a historical bug to be "fixed". It is the cost C++ pays for performance, control, and generality. Mastering UB is a dividing line for C++ engineering skill and a key reason the language remains powerful—and dangerous.
-
-To see how UB enables optimization, consider a simple example:
+Consider two functions that try to detect overflow:
 
 ```cpp
-int sum_func(int* data, int size) {
-	int sum = 0;
-	for (int i = 0; i < size; ++i) {
-		if (data == nullptr) {
-			return -1;
-		}
-		if (data[i] > 0) {
-			sum += data[i];
-		}
-	}
-	return sum;
+#include <climits>
+
+int checked_add(int x) {
+    int y = x + 1; // UB when x == INT_MAX
+    if (y < x) return 0; // too late: the overflow already happened
+    return y;
+}
+
+int guarded_add(int x) {
+    if (x == INT_MAX) return 0;
+    return x + 1;
 }
 ```
 
-This function sums positive integers in an array and returns -1 if the pointer is null. The `data == nullptr` check happens every iteration, which costs in tight loops.
+`checked_add` computes `x + 1` first. When `x == INT_MAX`, that addition is
+undefined behavior, so the compiler may assume it never overflows. Under that
+assumption, `y < x` is always false, and the guard can be removed. `guarded_add`
+checks before the addition, so the check is meaningful and must remain.
 
-If we assume `data` is never null—that branch never executes—the compiler can drop the check and produce equivalent logic:
+On this repository's build machine, GCC 16.2.1 with `-std=c++20 -O2 -S` produces
+this for `checked_add`:
 
-```cpp
-int sum_func(int* data, int size) {
-	int sum = 0;
-	for (int i = 0; i < size; ++i) {
-		if (data[i] > 0) {
-			sum += data[i];
-		}
-	}
-	return sum;
-}
+```text
+leal    1(%rdi), %eax
+ret
 ```
 
-That yields:
+There is no compare and no branch: the overflow guard is gone. `guarded_add`
+retains a compare against `INT_MAX`. The exact instructions vary by compiler and
+version; the point is the permission, not this particular assembly.
 
-- One less conditional per loop
-- Lower branch-prediction pressure
-- Better overall performance
+This is why "check after the operation" is not a safety strategy. The check must
+happen before the operation that would be UB.
 
-This is a tiny example; compilers exploit UB for far more aggressive optimizations. The [undefined-behavior.cpp](../../examples/undefined-behavior.cpp) example shows a few of them. UB is the cost of peak performance and abstraction; understanding it is key to why C++ is both powerful and risky.
+## 3. Common Forms of UB
 
-## 2. Common Examples of UB
+### 3.1 Use After Free
 
-Real-world UB appears everywhere. Here are a few common cases.
-
-### 2.1 Use After Free
-
-Accessing an object after it has been freed—a classic UB tied to dangling pointers:
+Accessing an object after its lifetime has ended is undefined:
 
 ```cpp
 int* p = new int(1024);
 delete p;
-
-std::cout << *p << std::endl;  // UB
+std::cout << *p << '\n'; // UB: p is an invalid pointer value
 ```
 
-Essence:
+`delete` does not set the pointer to null. After the delete, `p` is an invalid
+pointer value; dereferencing it, passing it to `delete` again, or treating it as
+a live object is not allowed. Use `std::unique_ptr` so the release is tied to a
+single owner, and do not keep a raw pointer past the owner's lifetime.
 
-- Accessing an object whose lifetime has ended
-- The compiler may assume this never happens and omit validity checks
+AddressSanitizer reports this as `heap-use-after-free`. The repository's
+[Failure Atlas](failure-atlas.md) reproduces the failure and the fix with a real
+sanitizer run.
 
-Use-after-free can crash programs, corrupt data, or create vulnerabilities.
+### 3.2 Out-of-Bounds Access
 
-### 2.2 Out-of-Bounds Access
-
-Accessing outside an array or buffer:
+The subscript operator on a raw array or `std::vector` does not check bounds:
 
 ```cpp
-int arr[10];
-arr[15] = 42;  // UB
+int arr[10]{};
+arr[10] = 42; // UB: one past the end
 ```
 
-Essence:
+For `std::vector`, `operator[]` is also unchecked; `at()` performs a bounds check
+and throws `std::out_of_range`. A checked access is not free, but it turns an
+undefined memory write into a defined failure.
 
-- The compiler may assume array accesses stay in bounds
-- That assumption enables loop unrolling, vectorization, and other optimizations
+AddressSanitizer reports this as a stack-buffer-overflow or heap-buffer-overflow,
+depending on where the array lives.
 
-### 2.3 Use of Uninitialized Variable
+### 3.3 Reading an Uninitialized Object
 
-Reading an uninitialized variable:
+Reading an indeterminate `int` is undefined:
 
 ```cpp
 int x;
-std::cout << x << std::endl;  // UB
+std::cout << x << '\n'; // UB
 ```
 
-Essence:
+The compiler is allowed to assume that a value read from an object is valid for
+its type. Initializing with `int x{};` or `int x = 0;` removes the problem.
+UndefinedBehaviorSanitizer may not catch every uninitialized read;
+MemorySanitizer (Clang) or Valgrind are better suited to that class of bug.
+Compiler warnings such as `-Wuninitialized` and `-Wmaybe-uninitialized` are also
+useful, but they are not a proof.
 
-- The compiler may assume variables are initialized before use
-- This lets the compiler omit initialization code for performance
+### 3.4 Signed Integer Overflow
 
-### 2.4 Signed Integer Overflow
-
-Overflow of a signed integer:
+Signed overflow is undefined; unsigned arithmetic is defined modulo
+2<sup>N</sup>:
 
 ```cpp
+#include <climits>
+
 int x = INT_MAX;
-x = x + 1;  // UB
+x = x + 1; // UB
 ```
 
-Unsigned overflow is defined (modular arithmetic); signed overflow is UB.
+The compiler may assume signed arithmetic does not overflow. That assumption
+supports transformations such as simplifying comparisons and loop conditions.
+Use a wider type, a checked-arithmetic helper, or an explicit precondition; do
+not rely on wrap-around for signed integers.
 
-Essence:
+### 3.5 Other Common Cases
 
-- The compiler may assume signed arithmetic does not overflow
-- That enables more aggressive optimizations
+The same "no requirements" rule applies to:
 
-These are only a few examples; UB comes in many forms, and developers must stay vigilant.
+- Dereferencing a null pointer.
+- Integer division by zero.
+- Shifting by a negative count or by a count greater than or equal to the
+  width of the promoted left operand.
+- A data race on a non-atomic object.
+- Accessing an object through a pointer of an unrelated type in violation of
+  the aliasing rules.
+- Returning a reference or pointer to a local object and using it after the
+  function returns.
 
-## 3. Coping With Undefined Behavior
+Each of these has a legitimate alternative: check before the operation, use a
+container with checked access, use `std::atomic` or a mutex, use `std::memcpy`
+or `std::bit_cast` for object representation, and return by value or transfer
+ownership explicitly.
 
-How do we live with UB in real C++ projects?
+## 4. Finding UB
 
-- **Acknowledge UB exists:** It is part of C++ by design; total avoidance is unrealistic. Understanding its nature helps you steer the language safely.
-- **Use modern C++ features:** RAII, smart pointers (`std::unique_ptr`, `std::shared_ptr`), and containers (`std::vector`, `std::array`) cut UB risk.
-- **Static analysis:** Tools like Clang-Tidy and Cppcheck can flag potential UB at compile time.
-- **Dynamic detection:** Sanitizers such as AddressSanitizer and UndefinedBehaviorSanitizer catch UB at runtime.
-- **Code review and tests:** Rigorous review and broad coverage help surface and fix latent UB.
+No single tool proves that a program is free of UB. Use several layers.
 
-### 3.1 Modern C++ Features
+### Compiler warnings
 
-- Manage dynamic objects with smart pointers to avoid manual frees.
-- Prefer standard containers to avoid out-of-bounds indexing.
-- Use range-for and standard algorithms to reduce manual indexing and iterator mistakes.
+Start with a broad warning set:
 
-> The features above are the modern answer to UB: they make the invalid state impossible to write, instead of leaving it to the programmer to avoid. The [ownership-and-lifetime.md](ownership-and-lifetime.md) article goes through the ownership rules in full.
+```bash
+g++ -std=c++20 -Wall -Wextra -Wpedantic -Wconversion -Wshadow ...
+```
 
-### 3.2 Using Static and Dynamic Analysis Tools
+Warnings are cheap and catch real mistakes, but they are not a complete static
+analysis. A clean warning build is evidence, not proof.
 
-C++ does not perform runtime checks for us. The compiler assumes the program is correct and therefore does not insert extra checks to prevent undefined behavior (UB). Ensuring code correctness is entirely the programmer’s responsibility.
-Manually checking for issues is tedious and inefficient, so it is recommended to leverage modern tools to help manage object lifetimes and ownership.
+### Static analysis
 
-Commonly used tools include:
+Clang-Tidy and Cppcheck can find patterns that a compiler does not diagnose.
+They work from source and configuration, and they can produce false positives;
+treat their output as a review queue, not as a verdict. Clang-Tidy is not a
+replacement for compiler warnings, and a "clean" run does not mean the program
+has no UB.
 
-- Static analysis tools: e.g., Clang-Tidy, Cppcheck, which can detect potential UB at compile time.
-- Dynamic analysis tools: e.g., AddressSanitizer, UndefinedBehaviorSanitizer, which can catch UB at runtime.
+### Sanitizers
 
-#### 3.2.1 Static Analysis Tools (Clang-Tidy as an Example)
+AddressSanitizer (ASan), UndefinedBehaviorSanitizer (UBSan), ThreadSanitizer
+(TSan), and MemorySanitizer (MSan) instrument the program and check specific
+classes of errors at runtime. A typical local run is:
 
-Clang-Tidy is a C++ static analysis and code quality tool built on LLVM and Clang.
-It operates on Clang’s AST (Abstract Syntax Tree) and semantic analysis results, allowing it to perform rule-based checks on source code without running the program. Its main purposes include:
+```bash
+g++ -std=c++20 -g -O1 \
+    -fsanitize=address,undefined \
+    -fno-omit-frame-pointer \
+    program.cpp -o program
+./program
+```
 
-- Detecting Undefined Behavior (UB)
-- Identifying potential logic flaws and security risks
-- Enforcing modern C++ coding standards
-- Providing automatic Fix-It suggestions
+Use `-fno-sanitize-recover=all` when you want the first UBSan finding to stop
+the process instead of printing and continuing. ASan and UBSan are fast enough
+for tests, but they do not cover every UB; TSan is for races, and MSan is for
+uninitialized reads. A sanitizer run that passes is not a proof of correctness.
 
-Clang-Tidy is not merely an extension of compiler warnings; it is a semantic analysis tool independent of the compilation process, with analysis precision significantly higher than traditional compiler diagnostics.
+The repository uses this approach in `tools/run_sanitizers.py`, and the
+[Failure Atlas](failure-atlas.md) keeps a small set of claims reproducible in
+CI. Those checks are deliberately narrow: they prove the specific examples, not
+the absence of UB everywhere.
 
-> Clang-Tidy is not a tool to install and forget. The repository compiles every file with the warnings on, one file at a time, and reports what it finds: that is what `tools/check_warnings.py` does.
+## 5. Designing UB Out
 
-#### 3.2.2 Dynamic Analysis Tools (AddressSanitizer as an Example)
+The strongest defense is to make invalid states hard to express.
 
-AddressSanitizer (ASan) is a fast memory error detection tool for C/C++ programs. Developed by Google, it is integrated into LLVM/Clang and GCC compilers as part of the Sanitizers family. ASan inserts checking code at compile time and monitors memory accesses at runtime to detect common memory safety issues, which can lead to crashes, data corruption, or security vulnerabilities (e.g., buffer overflows). Unlike Valgrind, ASan is embedded into the compilation process, requiring a rebuild of the program.
+- Use RAII and smart pointers for ownership; do not manually pair `new` and
+  `delete` across branches.
+- Prefer `std::vector` and `std::array`; use `at()` at boundaries where the
+  index comes from outside.
+- Initialize scalars with `{}` unless "uninitialized" is deliberate and proven
+  safe.
+- Use checked arithmetic or a wider type for sums and sizes.
+- Use `std::atomic` or a mutex for shared mutable state; a data race is UB even
+  if the value "looks correct" in a test.
+- Put `assert` on programmer invariants, and validate external input with
+  exceptions or error returns. `assert` is typically compiled out when
+  `NDEBUG` is defined, so it must not be the only check on untrusted data.
 
-ASan has been available since LLVM 3.1 and GCC 4.8 and is widely used for fuzz testing, debugging, and memory safety checks in production environments. Since Visual Studio 2019 version 16.9, Microsoft’s implementation of AddressSanitizer can integrate with the Visual Studio IDE. If an error is detected at runtime, it can optionally generate a crash dump file.
-
-> AddressSanitizer is used here the way it is meant to be: every project's tests are built a second time with it, and a leak or a read of freed memory fails the run. That is `tools/run_sanitizers.py`.
-
-### 3.3 Defensive Programming in Practice
-
-Defensive programming is the habit of checking the things that can be checked, at the boundary where the data enters, and of making the program say clearly what went wrong.
-
-- Check the preconditions of a function where the function is called, not deep inside it. A function that takes a pointer and a length has to be told whether the length makes sense.
-- Use `assert` for the things the programmer guarantees. The check is there in a debug build and gone in a release build, so it costs nothing when the program runs fast.
-- Validate what comes from outside: what a user typed, what a file holds, what the network sent.
-- Fail fast. A clear message at the point of the failure is worth more than a strange value three layers down.
+A small corrected example:
 
 ```cpp
 #include <cassert>
 #include <stdexcept>
+#include <vector>
 
 class Buffer {
 public:
-    Buffer(std::size_t size) : size_(size) {
-        // The programmer guarantees the size: an assertion says so.
+    explicit Buffer(std::size_t size) : data_(size) {
+        // The programmer guarantees a non-empty buffer.
         assert(size > 0);
     }
 
     void write(std::size_t at, int value) {
-        if (at >= size_) {
-            // What comes from outside is checked, and the failure says why.
+        if (at >= data_.size()) {
+            // The index may come from outside: check it and say why.
             throw std::out_of_range("the write is past the end of the buffer");
         }
         data_[at] = value;
     }
 
 private:
-    std::size_t size_;
-    int data_[64] = {};
+    std::vector<int> data_;
 };
 ```
 
-`assert` says "this has to be true", and it checks it while you are still working on the code. An exception says "this must not happen, and if it does, this is what to tell the person who hit it". The first is for the programmer, the second is for the user.
+The earlier version of this example stored a fixed `int data_[64]` but accepted
+any `size`, so a caller could pass `size = 100`, then write at index 80 and pass
+the `at >= size_` check while still writing past the real array. Sizing the
+vector from the constructor removes that mismatch. The bounds check is still
+needed because `at` can come from outside.
 
-## Example
+## 6. Review Checklist
 
-A runnable version of this topic:
+- Does any operation happen before its precondition is checked?
+- Can an index or length come from outside without validation?
+- Can a pointer outlive the object or owner it refers to?
+- Is any shared mutable state accessed without synchronization?
+- Is signed arithmetic allowed to overflow?
+- Is an uninitialized scalar read?
+- Do the tests run under at least one sanitizer, and do they exercise the
+  boundary cases?
 
-- [undefined-behavior.cpp](../../examples/undefined-behavior.cpp)
+## 7. Summary
 
-## 4. Summary
+UB is a contract boundary, not a synonym for "bug". A program that triggers UB
+leaves the guarantees of the language; a compiler may assume the UB path is
+unreachable and optimize accordingly. The practical response is not to memorize
+a list of traps, but to design interfaces that check preconditions before the
+operation, keep lifetimes explicit, and use sanitizers and warnings as evidence
+rather than as proof.
 
-UB is an unavoidable trap in C++, but also a source of its power and flexibility. Understanding UB means understanding object lifetime, ownership, and how program assumptions drive code generation.
+## Standard references
 
-UB will never vanish, but design discipline, tools, and defensive practices can reduce its risk so we can navigate C++ confidently.
+- `[defns.undefined]` — undefined behavior
+- `[defns.unspecified]` — unspecified behavior
+- `[defns.impl.defined]` — implementation-defined behavior
+- `[basic.life]` — object lifetime
+- `[basic.stc.dynamic.deallocation]` — deallocation and invalid pointer values
+- `[expr.add]` — pointer arithmetic and array bounds
+- `[dcl.init]` — initialization and indeterminate values
+- `[expr.pre]` — mathematically undefined results
+- `[expr.shift]` — shift constraints
+- `[expr.mul]` — division and remainder
+- [cppreference: undefined behavior](https://en.cppreference.com/w/cpp/language/ub)
+- [cppreference: sanitizers](https://en.cppreference.com/w/cpp/language/sanitizers)
 
 ## See Also
 
-- **Related docs:** [Ownership and Lifetime](ownership-and-lifetime.md), [The True Semantics of `const`](the-true-semantics-of-const.md), [Template Instantiation and Two-Phase Lookup](template-instantiation-and-two-phase-lookup.md)
-- **Pitfalls:** [Use After Move](../../pitfalls/en/use-after-move.md), [Uninitialized Members](../../pitfalls/en/uninitialized-members.md), [Signed Integer Overflow](../../pitfalls/en/signed-integer-overflow-assumptions.md), [Macro Pitfalls](../../pitfalls/en/macro-pitfalls.md)
-- **Examples:** [undefined-behavior.cpp](../../examples/undefined-behavior.cpp)
+- [Ownership and Lifetime](ownership-and-lifetime.md)
+- [The True Semantics of `const`](the-true-semantics-of-const.md)
+- [C++ Failure Atlas](failure-atlas.md)
+- [Use After Move](../../pitfalls/en/use-after-move.md)
+- [Uninitialized Members](../../pitfalls/en/uninitialized-members.md)
+- [Signed Integer Overflow](../../pitfalls/en/signed-integer-overflow-assumptions.md)
+- [undefined-behavior.cpp](../../examples/undefined-behavior.cpp)
