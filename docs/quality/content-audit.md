@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 21 short, 99 without a standard reference
+- 21 short, 98 without a standard reference
 
 ## Inventory
 
@@ -124,7 +124,7 @@ the depth pass.
 | `pitfalls/en/object-lifetime-and-destruction-order-pitfalls.md` | pitfall | unreviewed | 362 | 13 | 0 | no-std-ref | P0 |
 | `pitfalls/en/object-slicing.md` | pitfall | unreviewed | 861 | 11 | 0 | no-std-ref | P2 |
 | `pitfalls/en/priority-inversion.md` | pitfall | unreviewed | 348 | 2 | 0 | no-std-ref | P2 |
-| `pitfalls/en/returning-reference-to-local-object.md` | pitfall | unreviewed | 882 | 13 | 0 | no-std-ref | P0 |
+| `pitfalls/en/returning-reference-to-local-object.md` | pitfall | reviewed | 1342 | 15 | 11 | — | P0 |
 | `pitfalls/en/sfinae-misuse.md` | pitfall | unreviewed | 474 | 2 | 0 | no-std-ref | P2 |
 | `pitfalls/en/signed-integer-overflow-assumptions.md` | pitfall | unreviewed | 1000 | 10 | 0 | no-std-ref | P2 |
 | `pitfalls/en/stack-overflow.md` | pitfall | unreviewed | 505 | 3 | 0 | no-std-ref | P2 |

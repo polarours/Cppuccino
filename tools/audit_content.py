@@ -31,13 +31,14 @@ REVIEWED = {
     'iterator-invalidation.md',
     'lvalue-references.md',
     'ownership-and-lifetime.md',
+    'returning-reference-to-local-object.md',
     'undefined-behavior.md',
 }
 REFERENCE_RE = re.compile(
     r'cppreference|eel\.is|wg21|'
     r'\[(?:basic\.|expr\.|class\.|temp\.|thread\.|intro\.|dcl\.|'
     r'container\.|vector\.|string\.|deque\.|sequence\.|associative\.|'
-    r'unord\.|iterator\.|atomics\.|util\.|defns\.|func\.)', re.IGNORECASE)
+    r'unord\.|iterator\.|atomics\.|util\.|defns\.|func\.|stmt\.)', re.IGNORECASE)
 CODE_RE = re.compile(r'```cpp')
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z'_-]*")
 

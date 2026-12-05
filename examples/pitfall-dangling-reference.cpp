@@ -33,20 +33,14 @@ void danglingReferenceToLocal() {
     std::cout << "Good: " << str << "\n";
 }
 
-// --- 2. Dangling Reference in Loop ---
+// --- 2. Temporary range in a range-for loop ---
 
-void danglingReferenceInLoop() {
-    std::cout << "\n--- Dangling Reference in Loop ---\n";
+void temporaryRangeInLoop() {
+    std::cout << "\n--- Temporary range in a range-for loop ---\n";
 
-    std::vector<std::string> words = {"hello", "world", "foo", "bar"};
-
-    // BAD: Reference to temporary
-    // for (const auto& ref : std::vector<std::string>{"a", "b"}) {
-    //     std::cout << ref << "\n";  // ref is dangling after temporary destroyed
-    // }
-
-    // GOOD: Use the vector directly
-    for (const auto& word : words) {
+    // SAFE: a range-for binds the temporary range to a hidden reference whose
+    // lifetime is extended for the duration of the loop body.
+    for (const auto& word : std::vector<std::string>{"a", "b"}) {
         std::cout << word << " ";
     }
     std::cout << "\n";
@@ -105,16 +99,17 @@ void danglingStringView() {
     std::cout << "Good: " << safeSv << "\n";
 }
 
-// --- 5. Dangling Reference in Conditional ---
+// --- 5. Temporary in a conditional expression ---
 
-void danglingReferenceInConditional() {
-    std::cout << "\n--- Dangling Reference in Conditional ---\n";
+void temporaryInConditional() {
+    std::cout << "\n--- Temporary in a conditional expression ---\n";
 
-    // BAD
-    // const std::string& ref = (true) ? std::string("yes") : std::string("no");
-    // std::cout << "Bad: " << ref << "\n";  // ref is dangling
+    // SAFE: direct const-reference binding extends the selected temporary's
+    // lifetime to the end of the reference's scope.
+    const std::string& ref = (true) ? std::string("yes") : std::string("no");
+    std::cout << "Safe conditional ref: " << ref << "\n";
 
-    // GOOD
+    // GOOD: storing a value makes ownership explicit.
     std::string value = (true) ? "yes" : "no";
     std::cout << "Good: " << value << "\n";
 }
@@ -130,6 +125,7 @@ void danglingReferenceWithLambda() {
             return local;
         };
     };
+    (void)createLambda;  // kept for illustration; calling it would be UB
 
     // BAD: lambda captures dangling reference
     // auto func = createLambda();
@@ -189,10 +185,10 @@ void fixWithOptional() {
 
 int main() {
     danglingReferenceToLocal();
-    danglingReferenceInLoop();
+    temporaryRangeInLoop();
     danglingReferenceFromMethod();
     danglingStringView();
-    danglingReferenceInConditional();
+    temporaryInConditional();
     danglingReferenceWithLambda();
     fixWithSmartPointers();
     fixWithOptional();

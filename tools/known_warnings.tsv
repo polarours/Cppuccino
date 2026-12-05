@@ -9,7 +9,6 @@
 # would not show the mistake.
 # A lambda that captures a local by reference and outlives it.
 examples/pitfall-dangling-reference.cpp	-Wreturn-local-addr
-examples/pitfall-dangling-reference.cpp	-Wunused-but-set-variable
 # A function that returns a reference to a local, and the objects that
 # slicing cuts in half.
 examples/pitfall-object-slicing.cpp	-Wreturn-local-addr
