@@ -20,9 +20,10 @@ std::size_t takesConstRef(const std::string& value) {
     return value.size();
 }
 
-// A reference to an rvalue: it takes ownership of what it is given.
+// A reference to an rvalue: it binds to a movable argument during the call.
+// It does not own the argument and does not extend its lifetime by itself.
 void takesRvalueRef(std::string&& value) {
-    std::cout << "  the rvalue reference took over \"" << value << "\"\n";
+    std::cout << "  the rvalue reference accepted \"" << value << "\"\n";
 }
 
 // The compiler says which bindings are legal. These would not compile:
@@ -61,14 +62,12 @@ static_assert(std::is_same_v<Collapsed<B&&>, Collapsed<B>>);
 
 // --- 3. The lifetime of a temporary ---
 
-// A temporary bound to a const reference lives as long as the reference.
+// A temporary bound directly to a reference lives as long as that reference.
+// This applies to both const lvalue references and rvalue references.
 const int& extended = 42;
 static_assert(extended == 42);
 
-// An rvalue reference does not extend anything. The temporary is gone at
-// the end of the statement, so reading the reference would be undefined.
-// The example does not read it.
-std::string&& gone = std::string("a temporary");
+std::string&& extendedRvalue = std::string("a temporary");
 
 int main() {
     std::cout << "=== Reference Binding Rules Demo ===\n\n";
@@ -97,9 +96,8 @@ int main() {
     std::cout << "\n--- 3. How long a temporary lives ---\n";
     std::cout << "  const int& extended = 42; the temporary lives as long as\n"
                  "  the reference: " << extended << "\n";
-    std::cout << "  an rvalue reference extends nothing: the temporary is\n"
-                 "  gone at the end of the statement, and reading the\n"
-                 "  reference would be undefined\n";
+    std::cout << "  an rvalue reference bound directly to a temporary also\n"
+                 "  extends its life: " << extendedRvalue << "\n";
 
     std::cout << "\n=== All binding rules demonstrated ===\n";
     return 0;

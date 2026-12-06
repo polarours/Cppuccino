@@ -31,6 +31,7 @@ REVIEWED = {
     'iterator-invalidation.md',
     'lvalue-references.md',
     'ownership-and-lifetime.md',
+    'reference-binding-rules.md',
     'returning-reference-to-local-object.md',
     'undefined-behavior.md',
 }

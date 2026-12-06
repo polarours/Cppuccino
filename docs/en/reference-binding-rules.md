@@ -9,28 +9,34 @@ references is the key to mastering modern C++.
 
 ### Lvalue
 
-An lvalue is an expression denoting a persistent object or function. It
-outlives the expression that mentions it.
+An lvalue is a glvalue that denotes an object or function with identity. It is
+not necessarily modifiable: a `const` object is still an lvalue, but you cannot
+write through it.
 
 ```cpp
 int x = 42;           // x is an lvalue
 int& ref = x;         // an lvalue reference binds to an lvalue
 ```
 
-Test: **it has a name, and you can take its address.**
+Test: **it has an identity, can be named, and you can take its address.**
 
 ### Rvalue
 
-An rvalue is a temporary or soon-to-be-destroyed object. It has no persistent
-identity.
+An rvalue is a prvalue or an xvalue. A prvalue initializes an object and has no
+identity of its own; an xvalue denotes an object whose resources may be reused,
+such as the result of `std::move(x)`.
 
 ```cpp
+#include <utility>
+
 int x = 42;
-int y = x + 1;        // the result of x + 1 is an rvalue
-int&& rref = 42;      // an rvalue reference binds to an rvalue
+int y = x + 1;        // x + 1 is a prvalue (an rvalue)
+int&& rref = 42;      // an rvalue reference binds to a prvalue
+int&& moved = std::move(x); // xvalue: still refers to x, but treated as movable
 ```
 
-Test: **no name, temporary, movable.**
+"Rvalue" is not a synonym for "temporary": `std::move(x)` is an rvalue that
+still refers to the live object `x`.
 
 ## Reference Types
 
@@ -88,14 +94,20 @@ void perfectForward(T&& arg) {  // T&& is a forwarding reference
 }
 ```
 
+These rules apply during template type deduction. A `T&&` parameter is a
+forwarding reference only when `T` is deduced; an explicitly written non-deduced
+`T&&` is just an rvalue reference.
+
 ### Rule 3: Lifetime extension of temporaries
 
 ```cpp
-const int& ref = 42;  // the temporary lives as long as ref
+const int& a = 42;  // temporary lives as long as a
+int&& b = 42;       // rvalue reference also extends the temporary's life
 ```
 
-Only a **const lvalue reference** (or an rvalue reference) bound directly to a
-temporary extends its lifetime.
+Only a reference bound **directly** to a temporary at block scope extends its
+lifetime. Both `const T&` and `T&&` can do this. A reference returned from a
+function does not extend the temporary that lived inside the callee.
 
 ## Practical Uses
 
@@ -107,9 +119,13 @@ temporary extends its lifetime.
 
 void demo() {
     std::vector<int> v1 = {1, 2, 3};
-    std::vector<int> v2 = std::move(v1);  // transfer ownership, no copy
+    std::vector<int> v2 = std::move(v1);  // move construction, not a copy
 }
 ```
+
+`std::move(v1)` itself does not move anything; it casts `v1` to an xvalue. The
+vector's move constructor performs the transfer. After the move, `v1` remains a
+valid object, but its value is unspecified.
 
 ### 2. Perfect forwarding
 
@@ -168,6 +184,16 @@ int& ref = *ptr;
 delete ptr;
 // ref dangles now!
 ```
+
+## Standard references
+
+- `[basic.lval]` — value categories
+- `[dcl.ref]` — reference types and reference binding
+- `[class.temporary]` — temporary objects and lifetime extension
+- `[temp.deduct.call]` — template argument deduction and forwarding references
+- [cppreference: value categories](https://en.cppreference.com/w/cpp/language/value_category)
+- [cppreference: reference declaration](https://en.cppreference.com/w/cpp/language/reference)
+- [cppreference: reference initialization](https://en.cppreference.com/w/cpp/language/reference_initialization)
 
 ## Example
 
