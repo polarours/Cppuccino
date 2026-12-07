@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 21 short, 97 without a standard reference
+- 20 short, 96 without a standard reference
 
 ## Inventory
 
@@ -78,7 +78,7 @@ the depth pass.
 | `docs/en/reference-binding-rules.md` | concept | reviewed | 503 | 13 | 10 | — | P0 |
 | `docs/en/repository-pattern.md` | concept | unreviewed | 107 | 3 | 0 | short, no-std-ref, catalog | P1 |
 | `docs/en/rule-of-zero-three-five.md` | concept | unreviewed | 1048 | 4 | 0 | no-std-ref | P2 |
-| `docs/en/rvalue-references.md` | concept | unreviewed | 268 | 13 | 0 | short, no-std-ref | P0 |
+| `docs/en/rvalue-references.md` | concept | reviewed | 427 | 13 | 10 | — | P0 |
 | `docs/en/service-locator-pattern.md` | concept | unreviewed | 342 | 4 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/simd-and-performance-optimization.md` | concept | unreviewed | 363 | 5 | 0 | no-std-ref | P2 |
 | `docs/en/simple-db-api.md` | concept | unreviewed | 391 | 4 | 0 | no-std-ref | P2 |

@@ -33,6 +33,7 @@ REVIEWED = {
     'ownership-and-lifetime.md',
     'reference-binding-rules.md',
     'returning-reference-to-local-object.md',
+    'rvalue-references.md',
     'undefined-behavior.md',
 }
 REFERENCE_RE = re.compile(
