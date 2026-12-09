@@ -126,7 +126,7 @@ alignas(32) float aligned_b[1024];
 alignas(32) float aligned_result[1024];
 ```
 
-对齐的好处：编译器可以用 `_mm256_load_ps`（比 `_mm256_loadu_ps` 快约 10-20%），减少 cache miss。
+对齐的好处：编译器可以用对齐版 `_mm256_load_ps`。注意对齐/非对齐 load 的差距在现代微架构上通常很小（非对齐 load 的惩罚有限），真正的收益是避免向量跨 cache line 引发额外访存——具体幅度因微架构而异，**未实测，别当成定值**。
 
 ## 最佳实践
 

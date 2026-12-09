@@ -79,7 +79,7 @@ void demonstrateStdMove() {
     std::cout << "s1: " << s1 << '\n';
     std::cout << "s2: " << s2 << '\n';
     
-    // std::move doesn't move anything, it just casts to rvalue reference
+    // std::move doesn't move anything, it casts to an xvalue (an rvalue)
     std::string&& rref = std::move(s1);
     std::cout << "\nAfter std::move(s1):\n";
     std::cout << "s1 (still valid): " << s1 << '\n';

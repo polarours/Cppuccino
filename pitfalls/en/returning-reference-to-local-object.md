@@ -74,6 +74,27 @@ So the caller never observes a valid local object through a returned reference.
 
 In formal terms, once lifetime ends, any glvalue/pointer designating that object no longer denotes a valid object for access. Using it is UB.
 
+### 2.1 Direct Temporary Binding Is Different
+
+Not every reference-to-temporary is dangling. A direct binding such as:
+
+```cpp
+const std::string& ref = std::string("temp");
+```
+
+extends the temporary's lifetime to the reference's scope. A range-for over a
+temporary container extends the hidden range reference for the loop body. A
+conditional expression that yields a prvalue can likewise have its selected
+temporary extended when directly bound to a `const` reference.
+
+The dangerous case is a function boundary: returning a reference does not
+perform lifetime extension. The local temporary dies before the caller receives
+the reference.
+
+Views are a separate category: `std::string_view`, `std::span`, and iterators
+store a pointer or iterator; they do not create a reference binding that could
+extend the temporary's lifetime.
+
 ---
 
 ## 3. “But It Seems to Work on My Machine”
@@ -144,6 +165,22 @@ auto bad_lambda() {
 }
 ```
 
+The lambda synopsis is covered in more detail in
+[dangling lambda captures](dangling-lambda-captures.md).
+
+### 4.6 Returning an rvalue reference to a local
+
+```cpp
+std::string&& bad_rvalue() {
+    std::string s = "cpp";
+    return std::move(s); // still a reference to a local
+}
+```
+
+`std::move` does not move at the return statement; it casts the local to an
+xvalue. The local still dies at function exit, so returning `T&&` to it has the
+same lifetime problem.
+
 ---
 
 ## 5. Correct Patterns
@@ -177,7 +214,12 @@ private:
 This is safe because:
 
 - reference points to `name_` inside `*this`,
-- caller must ensure `Config` object remains alive.
+- caller must ensure the `Config` object remains alive.
+
+The owner can still be a temporary. `Config{}.name()` returns a reference into a
+`Config` that dies at the end of the full expression; assigning that reference to
+a `const std::string&` can leave it dangling. Returning a member reference moves
+the lifetime obligation to the caller; it does not remove it.
 
 ### 5.3 Return smart pointer for shared ownership semantics
 
@@ -187,7 +229,9 @@ std::shared_ptr<std::string> make_name() {
 }
 ```
 
-Use when ownership is intentionally shared.
+Use when ownership is intentionally shared. For exclusive ownership, prefer
+`std::unique_ptr<T>`; returning a `shared_ptr` by default adds reference-counting
+overhead and weakens the ownership model.
 
 ### 5.4 Caller-supplied output object
 
@@ -208,6 +252,11 @@ At API boundaries, make contracts explicit:
 1. **Owned return**: return value/smart pointer.
 2. **Borrowed return**: return reference/view only if source owner is explicit and stable.
 3. **No hidden owner**: avoid returning borrow tied to hidden temporaries.
+
+Returning a reference received as a parameter is not automatically safe. The
+caller must keep that object alive, and passing a temporary to the function can
+leave the returned reference dangling after the full expression. Document that
+the returned reference borrows from the caller-supplied object.
 
 Recommended naming/documentation style:
 
@@ -295,6 +344,22 @@ Useful defenses:
 
 No tool is complete; combine tools with strong API design.
 
+A direct local return is usually diagnosed at compile time:
+
+```bash
+g++ -std=c++20 -Wall -Wextra -Wpedantic -Wreturn-local-addr -c file.cpp
+```
+
+On the project toolchain this reports `reference to local variable ... returned`
+or `address of local variable ... returned`. That warning is useful because it
+proves the return statement itself is invalid, independent of whether a test
+happens to touch the dangling handle.
+
+AddressSanitizer can catch many accesses through the dead handle, but it only
+reports executions it observes; it is not a proof of absence. Use compiler
+warnings and static analysis for the return statement itself, and ASan for the
+dynamic path.
+
 ---
 
 ## 11. Migration Strategy for Legacy Code
@@ -322,8 +387,10 @@ Prefer staged migration over big-bang rewrites.
 |---|---|---|
 | return `T&` to local `T` | UB | return `T` |
 | return `T*` to local `T` | UB | return `T` or owner pointer |
+| return `T&&` to local `T` | UB | return `T` |
 | return `string_view` to local `string` | UB | return `string` |
 | return iterator to local container | UB | return container/value |
+| direct `const T&` binding to a temporary | safe, lifetime extended | keep the owner obvious |
 | return ref to member of stable object | potentially safe | document owner-lifetime contract |
 
 ---
@@ -337,6 +404,17 @@ Prefer staged migration over big-bang rewrites.
 5. If borrowing is required, make owner and lifetime constraints explicit and verifiable.
 
 Correctness of lifetime contracts is not optional API polish; it is a foundational safety property.
+
+## Standard references
+
+- `[class.temporary]` — temporary objects and lifetime extension
+- `[basic.life]` — object lifetime
+- `[basic.stc]` — storage duration
+- `[stmt.return]` — return statement semantics
+- `[dcl.ref]` — reference binding and reference types
+- [cppreference: reference initialization](https://en.cppreference.com/w/cpp/language/reference_initialization)
+- [cppreference: object lifetime](https://en.cppreference.com/w/cpp/language/lifetime)
+- [cppreference: return statement](https://en.cppreference.com/w/cpp/language/return)
 
 ## Example
 

@@ -84,33 +84,61 @@ Do not audit only iterators and ignore references/pointers.
 
 ### 6.1 Contiguous Containers (`vector`, `string`)
 
-Risk profile:
+Reallocation moves the elements to a new block, so every iterator, reference,
+and pointer into the old storage is invalid. Insertion and erase also shift
+elements, so handles at or after the affected position become invalid.
 
-1. reallocation can invalidate all iterators/references/pointers,
-2. insertion/erase can invalidate ranges at/after affected position,
-3. `reserve`/capacity planning changes risk profile but does not remove it globally.
+`reserve` changes the reallocation risk profile; it is an optimization, not a
+proof that later mutation will preserve handles.
+
+### Practical invalidation table
+
+| Container | Operation | Iterators | References / pointers |
+|---|---|---|---|
+| `vector`, `string` | `push_back` / `insert` with reallocation | all invalidated | all invalidated |
+| `vector`, `string` | `push_back` / `insert` without reallocation | invalidated at/after the insertion point, including `end()` | invalidated at/after the insertion point |
+| `vector`, `string` | `erase` | invalidated at/after the erased position, including `end()` | invalidated at/after the erased position |
+| `vector`, `string` | `reserve` | all invalidated if it reallocates; otherwise unchanged | same |
+| `deque` | `push_back`, `push_front` | all invalidated | references remain valid |
+| `deque` | `insert` or `erase` at any position | all invalidated | all invalidated |
+| `list`, `forward_list` | `insert` / `insert_after` | none invalidated | none invalidated |
+| `list` | `erase` | only the erased node | only the erased node |
+| `map`, `set`, `multimap`, `multiset` | `insert` | none invalidated | none invalidated |
+| `map`, `set`, `multimap`, `multiset` | `erase` | only the erased element | only the erased element |
+| `unordered_*` | `insert`, `rehash`, `reserve` | invalidated if rehashing occurs | references/pointers to elements remain valid |
+| `unordered_*` | `erase` | only the erased element | only the erased element |
+
+Two details are easy to miss:
+
+- For contiguous containers, `reserve` itself can invalidate every handle if it
+  reallocates. Reserving before you take handles is safe; taking handles and
+  then reserving is not.
+- For `unordered_*`, a rehash can invalidate iterators while references and
+  pointers to the elements remain valid. Do not assume all handle types have
+  the same rule.
+
 
 ### 6.2 `deque`
 
-Has segmented storage; invalidation rules are nuanced.
-Some operations invalidate all iterators but preserve references in specific cases,
-others invalidate local ranges.
-
-Assume complexity unless operation-specific behavior is known.
+`deque` uses segmented storage. `push_back` and `push_front` invalidate all
+iterators but leave references to existing elements valid. An insertion or
+erase at any position invalidates all iterators and references. This is a
+different contract from `vector`, and code that switches containers must not
+carry the old assumption with it.
 
 ### 6.3 Node-Based Containers (`list`, `forward_list`)
 
-Insertion often keeps existing iterators stable.
-Erasing a node invalidates iterators/references to erased node only.
-
-Better iterator stability, but different performance trade-offs.
+Insertion does not invalidate existing iterators or references. Erasing a node
+invalidates only handles to that node. This stability is useful for intrusive
+data structures, but it comes with different allocation and locality costs.
 
 ### 6.4 Associative/Unordered Containers
 
-`map`/`set` (tree-based) generally provide strong iterator stability except erased elements.
-
-`unordered_*` may invalidate iterators on rehash.
-References/pointers to elements often have different guarantees than iterators.
+Tree-based `map`/`set` families do not invalidate existing handles on insertion
+and invalidate only the erased element on erase. `unordered_*` may rehash on
+insertion, which invalidates iterators; references and pointers to the elements
+themselves remain valid. `reserve` for an unordered container requests a bucket
+count, but the implementation may still rehash later as elements are inserted.
 
 ---
 
@@ -172,8 +200,10 @@ This pattern is fundamental and should be standardized in team code style.
 v.reserve(expected);
 ```
 
-But it does not make all iterators universally stable.
-Operations like erase/insert at positions still have local invalidation effects.
+But it does not make all iterators universally stable. If `reserve` itself
+reallocates, every iterator, reference, and pointer into the old storage is
+invalid. Reserve before you take handles. Operations like erase/insert at
+positions still have local invalidation effects.
 
 Treat reserve as optimization tool, not correctness proof.
 
@@ -237,11 +267,12 @@ Avoid unless operation semantics are explicitly known to preserve required handl
 ## 14. Unordered Containers and Rehash Surprises
 
 `unordered_map` / `unordered_set` can rehash when bucket count changes.
-Rehash can invalidate iterators broadly.
+Rehash can invalidate iterators broadly; references and pointers to the elements
+may remain valid.
 
 Mitigations:
 
-1. reserve bucket count in advance,
+1. reserve bucket count in advance, before taking long-lived handles,
 2. avoid long-lived iterators across insert-heavy phases,
 3. reacquire iterators after operations that may trigger rehash.
 
@@ -362,6 +393,19 @@ If any answer is uncertain, refactor for clearer safety.
 5. Make lifetime/invalidation assumptions explicit in API contracts.
 
 ---
+
+## Standard references
+
+- `[container.requirements]` — general container requirements
+- `[vector.modifiers]` — `vector` insertion, erase, and reallocation
+- `[string.modifiers]` — `basic_string` mutation rules
+- `[deque.modifiers]` — `deque` insertion and erase
+- `[sequence.reqmts]` — sequence container requirements
+- `[associative.reqmts]` — ordered associative containers
+- `[unord.req]` — unordered container requirements and rehash
+- `[iterator.requirements]` — iterator validity and invalidation
+- [cppreference: iterator invalidation](https://en.cppreference.com/w/cpp/container)
+- [cppreference: `vector::reserve`](https://en.cppreference.com/w/cpp/container/vector/reserve)
 
 ## Example
 

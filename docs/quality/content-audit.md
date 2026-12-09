@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 21 short, 106 without a standard reference
+- 20 short, 96 without a standard reference
 
 ## Inventory
 
@@ -68,17 +68,17 @@ the depth pass.
 | `docs/en/noexcept-and-move-operations.md` | concept | unreviewed | 993 | 7 | 0 | no-std-ref | P0 |
 | `docs/en/null-object-pattern.md` | concept | unreviewed | 947 | 16 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/observer-pattern.md` | concept | unreviewed | 350 | 2 | 0 | no-std-ref, catalog | P1 |
-| `docs/en/ownership-and-lifetime.md` | concept | unreviewed | 1426 | 10 | 0 | no-std-ref | P0 |
+| `docs/en/ownership-and-lifetime.md` | concept | reviewed | 2542 | 10 | 11 | — | P0 |
 | `docs/en/ownership-starts-here.md` | concept | unreviewed | 855 | 7 | 0 | no-std-ref | P0 |
 | `docs/en/pimpl-and-abi-stability.md` | concept | unreviewed | 978 | 7 | 0 | no-std-ref | P2 |
 | `docs/en/prototype-pattern.md` | concept | unreviewed | 300 | 15 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/proxy-pattern.md` | concept | unreviewed | 315 | 17 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/raii-and-exception-safety.md` | concept | unreviewed | 1064 | 7 | 0 | no-std-ref | P0 |
 | `docs/en/ranges-pattern.md` | concept | unreviewed | 453 | 2 | 0 | no-std-ref, catalog | P1 |
-| `docs/en/reference-binding-rules.md` | concept | unreviewed | 300 | 13 | 0 | no-std-ref | P0 |
+| `docs/en/reference-binding-rules.md` | concept | reviewed | 503 | 13 | 10 | — | P0 |
 | `docs/en/repository-pattern.md` | concept | unreviewed | 107 | 3 | 0 | short, no-std-ref, catalog | P1 |
 | `docs/en/rule-of-zero-three-five.md` | concept | unreviewed | 1048 | 4 | 0 | no-std-ref | P2 |
-| `docs/en/rvalue-references.md` | concept | unreviewed | 268 | 13 | 0 | short, no-std-ref | P0 |
+| `docs/en/rvalue-references.md` | concept | reviewed | 427 | 13 | 10 | — | P0 |
 | `docs/en/service-locator-pattern.md` | concept | unreviewed | 342 | 4 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/simd-and-performance-optimization.md` | concept | unreviewed | 363 | 5 | 0 | no-std-ref | P2 |
 | `docs/en/simple-db-api.md` | concept | unreviewed | 391 | 4 | 0 | no-std-ref | P2 |
@@ -93,7 +93,7 @@ the depth pass.
 | `docs/en/testing-patterns.md` | concept | unreviewed | 425 | 6 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/the-true-semantics-of-const.md` | concept | unreviewed | 778 | 3 | 0 | no-std-ref | P0 |
 | `docs/en/type-object-pattern.md` | concept | unreviewed | 329 | 2 | 0 | no-std-ref, catalog | P1 |
-| `docs/en/undefined-behavior.md` | concept | unreviewed | 1503 | 7 | 0 | no-std-ref | P0 |
+| `docs/en/undefined-behavior.md` | concept | reviewed | 1640 | 6 | 14 | — | P0 |
 | `docs/en/understanding-forwarding-references-and-perfect-forwarding.md` | concept | unreviewed | 1113 | 10 | 0 | no-std-ref | P0 |
 | `docs/en/understanding-the-cpp-object-model.md` | concept | unreviewed | 207 | 13 | 0 | short, no-std-ref | P0 |
 | `docs/en/understanding-the-semantics-of-std::move.md` | concept | unreviewed | 626 | 4 | 0 | no-std-ref | P0 |
@@ -103,17 +103,17 @@ the depth pass.
 | `pitfalls/en/broken-double-checked-locking.md` | pitfall | unreviewed | 930 | 3 | 0 | no-std-ref | P2 |
 | `pitfalls/en/const-correctness-pitfalls.md` | pitfall | reviewed | 676 | 3 | 9 | — | P0 |
 | `pitfalls/en/const-object-move-trap.md` | pitfall | unreviewed | 355 | 7 | 0 | no-std-ref | P0 |
-| `pitfalls/en/dangling-lambda-captures.md` | pitfall | unreviewed | 947 | 7 | 0 | no-std-ref | P2 |
-| `pitfalls/en/dangling-pointer.md` | pitfall | unreviewed | 1588 | 9 | 0 | no-std-ref | P2 |
-| `pitfalls/en/dangling-string-view.md` | pitfall | unreviewed | 1006 | 7 | 0 | no-std-ref | P0 |
-| `pitfalls/en/data-race.md` | pitfall | unreviewed | 410 | 3 | 0 | no-std-ref | P0 |
+| `pitfalls/en/dangling-lambda-captures.md` | pitfall | reviewed | 1463 | 9 | 14 | — | P2 |
+| `pitfalls/en/dangling-pointer.md` | pitfall | reviewed | 1873 | 9 | 12 | — | P2 |
+| `pitfalls/en/dangling-string-view.md` | pitfall | reviewed | 1455 | 10 | 11 | — | P0 |
+| `pitfalls/en/data-race.md` | pitfall | reviewed | 1228 | 4 | 10 | — | P0 |
 | `pitfalls/en/deadlock.md` | pitfall | unreviewed | 338 | 2 | 0 | no-std-ref | P2 |
 | `pitfalls/en/deleting-through-non-virtual-base.md` | pitfall | unreviewed | 941 | 5 | 0 | no-std-ref | P0 |
 | `pitfalls/en/double-free.md` | pitfall | unreviewed | 489 | 3 | 0 | no-std-ref | P0 |
 | `pitfalls/en/fold-expression-errors.md` | pitfall | unreviewed | 397 | 5 | 0 | no-std-ref | P2 |
 | `pitfalls/en/implicit-conversions.md` | pitfall | unreviewed | 1283 | 20 | 0 | no-std-ref | P2 |
 | `pitfalls/en/iterator-invalidation-pitfalls.md` | pitfall | unreviewed | 271 | 4 | 0 | short, no-std-ref | P0 |
-| `pitfalls/en/iterator-invalidation.md` | pitfall | unreviewed | 1041 | 9 | 0 | no-std-ref | P0 |
+| `pitfalls/en/iterator-invalidation.md` | pitfall | reviewed | 1436 | 9 | 12 | — | P0 |
 | `pitfalls/en/livelock.md` | pitfall | unreviewed | 275 | 2 | 0 | short, no-std-ref | P1 |
 | `pitfalls/en/macro-pitfalls.md` | pitfall | unreviewed | 84 | 4 | 0 | short, no-std-ref | P1 |
 | `pitfalls/en/memory-fragmentation.md` | pitfall | unreviewed | 427 | 2 | 0 | no-std-ref | P2 |
@@ -124,7 +124,7 @@ the depth pass.
 | `pitfalls/en/object-lifetime-and-destruction-order-pitfalls.md` | pitfall | unreviewed | 362 | 13 | 0 | no-std-ref | P0 |
 | `pitfalls/en/object-slicing.md` | pitfall | unreviewed | 861 | 11 | 0 | no-std-ref | P2 |
 | `pitfalls/en/priority-inversion.md` | pitfall | unreviewed | 348 | 2 | 0 | no-std-ref | P2 |
-| `pitfalls/en/returning-reference-to-local-object.md` | pitfall | unreviewed | 882 | 13 | 0 | no-std-ref | P0 |
+| `pitfalls/en/returning-reference-to-local-object.md` | pitfall | reviewed | 1342 | 15 | 11 | — | P0 |
 | `pitfalls/en/sfinae-misuse.md` | pitfall | unreviewed | 474 | 2 | 0 | no-std-ref | P2 |
 | `pitfalls/en/signed-integer-overflow-assumptions.md` | pitfall | unreviewed | 1000 | 10 | 0 | no-std-ref | P2 |
 | `pitfalls/en/stack-overflow.md` | pitfall | unreviewed | 505 | 3 | 0 | no-std-ref | P2 |

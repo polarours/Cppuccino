@@ -2,13 +2,17 @@
 
 ## 1. What is a Lifetime?
 
-In C++, an object is not considered "alive" simply because it exists in memory. A lifetime describes the period during which an object is formally recognized by language rules as a "valid object."
+In C++, an object is not considered "alive" simply because it exists in memory. A lifetime describes the period during which an object of a given type exists at a storage location and may be used as that type. The rules are in `[basic.life]`.
 
-More precisely:
+For a class type, the lifetime begins when initialization (construction) is complete and ends when the destructor call starts. For a scalar or trivial type, it begins when storage with the right alignment and size is obtained and initialization, if any, is complete; it ends when the storage is reused or released. The two cases look similar in everyday code, but they are not the same rule.
 
-> The lifetime of an object begins when its construction is complete and ends when its destruction begins.
+This distinction explains why "the memory is still there" is not the same as "the object is still alive". It also explains why a pointer can retain its numeric address after the object it named has ceased to exist.
 
-This definition may seem simple, yet it explains nearly all issues related to resources, safety, and performance in C++.
+| Concept | Question it answers | Example |
+|---|---|---|
+| Scope | Where is the name visible? | `x` is visible from its declaration to the end of the block |
+| Lifetime | When may the object be used as its type? | From construction/initialization to destruction/storage reuse |
+| Storage duration | When is storage allocated and released? | automatic, static, thread, dynamic |
 
 ### Lifetime is not Scope, but Often Determined by Scope
 
@@ -38,9 +42,12 @@ In this example, `localVar`'s lifetime ends when the function returns. Although 
 
 ### Construction and Destruction Define the Boundaries of Object Existence
 
-We say lifetime is the period during which an object is "alive" in memory, but lifetime doesn't care about "whether the memory still existed before" — it only cares about two things:
-- When the constructor is called
-- When the destructor is called
+For a class object, lifetime is tied to construction and destruction. For a scalar object, initialization and storage release play the same role. In both cases, the important point is that lifetime is a language-level property, not a property of the bytes in memory.
+
+For a class type, the relevant events are:
+
+- When the constructor completes
+- When the destructor call begins
 
 ```cpp
 class MyClass {
@@ -64,15 +71,15 @@ After the lifetime ends:
 
 This is one of the most important rules in C++:
 
-> Any access to an object after its lifetime has ended is undefined behavior.
+> After an object's lifetime ends, using the storage as an object of that type is undefined behavior. Limited operations on the storage itself, such as obtaining its address, are allowed; accessing it as the old object is not.
+
+The exact boundary matters when storage is reused. A placement-`new` object can start a new lifetime in the same storage; code that still holds a pointer to the old object may then need `std::launder` before using the pointer as the new object. This is an advanced case, but it shows why "same address" and "same object" are different claims.
 
 ## 2. Who Determines Lifetime?
 
-In C++, object lifetimes never occur automatically; they are always determined by some explicit mechanism or code.
+In C++, a lifetime does not happen by accident, but it is not always controlled by an explicit line of code either. Storage duration and initialization rules decide when an object begins and ends; the programmer controls those rules through scope, allocation, and ownership design.
 
-In other words:
-
-> Every object has an answer to "who keeps it alive, and who ends it."
+For an automatic variable, scope is the main control. For a dynamic object, an allocation and a matching deallocation are required. For a static object, the program's startup and shutdown sequence controls the object. The design question is not "who magically keeps it alive", but "which rule or owner is responsible for ending it".
 
 ### Lifetime is Not Determined by the Object Itself
 
@@ -90,11 +97,29 @@ In this example:
 
 Determining all of this is not `x` itself, but the scope rules.
 
-### Different Storage Types Have Different Lifetime Rules
+### Different Storage Durations Have Different Lifetime Rules
 
-- **Stack objects**: Their lifetimes are typically determined by scope and are destroyed when leaving scope.
-- **Heap objects**: Their lifetimes are controlled by `new` and `delete`, requiring explicit management.
-- **Static objects**: Their lifetimes span from program start to program end, usually managed by the compiler.
+- **Automatic storage duration** ("stack objects" in everyday speech): lifetime is tied to the block; destruction is automatic when control leaves the block.
+- **Dynamic storage duration** ("heap objects"): storage is obtained by an allocation function and released by a deallocation function; destruction is explicit or managed by an owner such as `std::unique_ptr`.
+- **Static storage duration**: includes namespace-scope objects, static data members, and function-local `static` objects; destruction happens during program termination, not necessarily "at the same time" as program start.
+- **Thread storage duration**: `thread_local` objects have one instance per thread and are destroyed when that thread exits.
+
+The standard's storage-duration rules are in `[basic.stc]`.
+
+### "Owner" is a Design Role, Not a Language Keyword
+
+The C++ standard does not define an "owner". Ownership is a design convention that answers: which entity is responsible for ending a dynamic object's lifetime? It is useful precisely because the language does not track that responsibility for a raw pointer.
+
+| Situation | Who ends the lifetime? | Is there an owner object? |
+|---|---|---|
+| Automatic object | the enclosing scope | no separate owner |
+| `std::unique_ptr<T>` | the `unique_ptr` (or its deleter) | yes, one owner |
+| `std::shared_ptr<T>` | the last `shared_ptr` in the shared group | yes, shared ownership |
+| `std::weak_ptr<T>` | nobody; it only observes | no ownership |
+| Namespace-scope static | program termination | no owner object |
+| Raw `T*` from `new` | some code must call `delete` | not encoded in the type |
+
+This table is the practical bridge between lifetime and ownership: ownership is how we make dynamic lifetime deterministic in a program, not a fourth kind of lifetime in the standard.
 
 #### Stack Objects: Lifetime Determined by Scope
 
@@ -115,9 +140,9 @@ This is why `RAII` naturally fits stack objects.
 
 > Strictly speaking, the term "stack object" does not exist in the C++ standard. A more accurate term is **Automatic Storage Duration object**, whose lifetime is automatically managed by entering and exiting scopes. Most implementations allocate them on the call stack, so in engineering practice, they are habitually called "stack objects."
 
-#### Heap Objects: Lifetime Determined by Owner
+#### Dynamic Objects: Lifetime Requires an Owner
 
-Once an object is allocated on the heap, the situation changes.
+Once an object is allocated with a `new` expression, storage duration is dynamic: the allocation obtains storage and constructs the object, and a matching `delete` expression calls the destructor and releases the storage.
 
 ```cpp
 MyClass* ptr = new MyClass();
@@ -127,53 +152,61 @@ delete ptr;
 ```
 
 Here:
-- Object lifetime begins after `new` completes construction
-- Object lifetime ends before `delete` destruction
-- Requires explicit lifetime management
+- The object's lifetime begins when the `new` expression completes construction
+- The destructor call begins when `delete` evaluates its operand
+- The storage is released after destruction
+- An owner must decide when the object is no longer needed
 
-If `delete` never occurs, the object remains "alive" forever — that is, a memory leak.
-If `delete` occurs multiple times, it leads to undefined behavior.
+If `delete` never runs, the object is not destroyed and its storage is not reclaimed during the program's lifetime. At process exit the operating system reclaims the pages, but the destructor does not run; this is still a leak in a long-running program.
 
-> For heap objects, lifetime is no longer implicitly determined by scope, but by "who is responsible for freeing it."
+If `delete` runs twice on the same allocation, the behavior is undefined. After the first `delete`, the pointer's value is an invalid pointer value; do not dereference it, pass it to `delete`, or treat it as a live object.
 
-#### Static Objects: Lifetime Spans the Entire Program
+> For dynamic objects, lifetime is no longer implicitly determined by scope. The design question is "who is responsible for ending it?"
 
-Static objects (Static Storage Duration objects) include global objects and static local objects within functions.
+#### Static Objects: Lifetime is Tied to the Program, With Important Exceptions
 
-A very simple example:
+Static storage duration includes namespace-scope objects, static data members, and function-local `static` objects.
+
+A simple example:
 
 ```cpp
 static MyClass staticObj; // This is a static object
 ```
 
-Here:
-- `staticObj`'s lifetime constructs at program start and destructs at program end
-- Lifetime is managed by the compiler and linker
-- No explicit management needed
+The details depend on which kind of static object it is:
+
+- A namespace-scope object is initialized before `main` or before the first odr-use, depending on the initialization form; it is destroyed during program termination.
+- A function-local `static` object is initialized the first time control passes through its declaration (thread-safe since C++11); it is destroyed at program termination, not at the end of the function call.
+- Destruction order across translation units is not fully controllable. A static object must not depend on another static object from a different translation unit still being alive.
+
+None of these objects has an "owner object" in the sense of `unique_ptr`; their lifetime is a property of the program.
 
 ## 3. Deep Understanding of Lifetime
 
-In our previous discussions, we've learned that lifetime spans from construction to destruction, and that objects with different storage durations have different lifetime rules. But if we stop here, lifetime remains just a "language mechanism." The truly important question is:
+In the previous sections, we learned that lifetime spans construction/initialization to destruction/storage reuse, and that storage duration changes the rules. But if we stop here, lifetime remains just a "language mechanism". The important engineering question is:
 
-> Why does lifetime exist in this way? And why is it almost always bound to resource safety?
+> Why is lifetime almost always tied to resource safety?
 
-The answer is only one: **Ownership**.
+Part of the answer is **ownership**, but ownership is a design technique, not a language rule.
 
 ### Lifetime is Not an Isolated Concept
 
-In C++, lifetime is never a "naturally passing" period of time. It can be understood as:
+In C++, lifetime is determined by the standard's object model. Ownership is the engineering layer on top: it makes the end of a dynamic object's lifetime predictable and reviewable.
 
-> An object's lifetime is the period during which it is legitimately managed by some entity (owner) — whoever is responsible for construction and destruction determines when the object becomes effective and is destroyed. Lifetime and ownership are not completely equivalent, but in C++, they are highly correlated.
+> For dynamic objects, an owner is the entity responsible for calling `delete` (directly or through a deleter). The standard does not track this responsibility; the type system does only when you use an ownership type such as `std::unique_ptr`.
 
-Here:
-- When an object is created, it must have an "owner" — the entity responsible for managing its lifetime.
-- When this owner decides the object is no longer needed, it ends the object's lifetime.
+This distinction matters:
 
-When we re-examine the previous three categories of objects from this perspective, everything becomes clear.
+- An automatic object does not need an "owner"; the scope ends its lifetime.
+- A static object does not need an "owner"; program termination ends its lifetime.
+- A dynamic object does need a policy for who ends it, because a raw pointer does not encode that policy.
+- An observer (`T*`, `T&`, `weak_ptr`) must not be confused with an owner.
 
-- Stack objects: Implicit ownership, lifetime determined by scope
-- Heap objects: Explicit ownership, lifetime determined by `new` and `delete`
-- Static objects: Global ownership, lifetime spans the entire program
+When we re-examine the storage categories from this perspective:
+
+- Automatic objects: scope controls lifetime; no separate owner object.
+- Dynamic objects: an owner or RAII wrapper should control lifetime; `unique_ptr` for exclusive ownership, `shared_ptr` for genuinely shared ownership.
+- Static objects: program duration controls lifetime; initialization and destruction order are the real hazards.
 
 ## 4. Ownership Can Lead to Lifetime Errors
 
@@ -211,13 +244,14 @@ delete ptr; // Error! Second free, undefined behavior
 
 The root of the problem lies in:
 - `ptr`'s ownership has no clear attribution, causing the same object to be freed by multiple entities.
-- After the first `delete`, `ptr` no longer owns the object's ownership. The second `delete` operates on an object whose lifetime has already ended.
+- After the first `delete`, `ptr` is an invalid pointer value. The second `delete` operates on an object whose lifetime has already ended, which is undefined behavior.
+- The fix is not "remember not to delete twice"; it is to encode unique ownership in the type, normally with `std::unique_ptr`.
 
 When ownership is unclear and multiple entities attempt to manage the same object, double frees are inevitable.
 
 ### Memory Leak
 
-A memory leak occurs precisely because no entity assumes object ownership, causing the object's lifetime to never end.
+A memory leak occurs when the program loses the last way to reach a dynamic object and never releases its storage.
 
 ```cpp
 int* ptr = new int(42);
@@ -227,20 +261,26 @@ int* ptr = new int(42);
 Why must we `delete`?
 
 Because:
-- `ptr`'s ownership is given to the caller at allocation time.
-- If the caller doesn't free it, the object's lifetime will never end, and the system cannot reclaim this memory.
+- The `new` expression created an object with dynamic storage duration; no scope will destroy it automatically.
+- If no owner calls `delete`, the destructor does not run and the storage is not reclaimed while the program runs.
+- At process exit the operating system reclaims the memory, but that is not a substitute for deterministic cleanup: file handles, locks, and other resources may still be left in an inconsistent state.
 
-When ownership is unclear and the object is not explicitly freed, memory leaks are inevitable.
+When ownership is unclear and the object is not explicitly released, leaks become likely. `std::unique_ptr` and other RAII wrappers make the release automatic on every normal exit path.
 
 ### Common Modern Solutions
 
 The problems we mentioned above, including dangling pointers, double frees, and memory leaks, are all caused by improper ownership management. Modern C++ provides various tools to help us better manage ownership, thereby avoiding lifetime errors.
 
 We can use:
-- `std::unique_ptr`: Implements exclusive ownership, preventing double frees
-- `std::shared_ptr`: Implements shared ownership, automatically managing reference counting
-- `std::weak_ptr`: Implements non-owning observation, preventing dangling pointers
-- `RAII` design pattern: Ensures resources are properly managed during object lifetime
+- `std::unique_ptr`: exclusive ownership; the object is destroyed when the owner goes away, preventing double frees and leaks on normal paths.
+- `std::shared_ptr`: shared ownership; the object is destroyed when the last `shared_ptr` in the group goes away.
+- `std::weak_ptr`: non-owning observation of a `shared_ptr` group; `lock()` returns a `shared_ptr` or an empty one. It does not keep the object alive, and it does not make a separate raw pointer safe.
+- `RAII`: bind a resource to an object's lifetime so that scope exit performs cleanup.
+
+Two warnings that are easy to miss:
+
+- A `shared_ptr` cycle keeps the object alive forever, because each `shared_ptr` counts the other. Break the cycle with `weak_ptr` where the relationship is not ownership.
+- `weak_ptr::lock()` only tells you that the object was alive at the moment of the call. If another thread drops the last `shared_ptr` immediately afterwards, the returned `shared_ptr` is what keeps the object alive for your use; a raw pointer obtained earlier is still unprotected.
 
 > For more specific code and the rules in full, see [ownership-starts-here.md](ownership-starts-here.md) and the [ownership-and-lifetime.cpp](../../examples/ownership-and-lifetime.cpp) example.
 
@@ -254,10 +294,30 @@ A runnable version of this topic:
 
 ## 5. Summary
 
-- Lifetime describes the period during which an object exists validly from construction to destruction.
-- Lifetime is determined by ownership; whoever owns the object is responsible for managing its lifetime.
-- Improper ownership management often leads to dangling pointers, double frees, and memory leaks.
-- Understanding the relationship between ownership and lifetime is the foundation for writing safe and efficient C++ code.
+- Lifetime is the interval in which an object of its type exists at a storage location; it is not the same as scope or "memory still being present".
+- Storage duration sets the default rules: automatic, dynamic, static, thread.
+- For dynamic objects, an ownership policy decides who ends the lifetime; the standard does not track that policy for a raw pointer.
+- Dangling pointers, double frees, and leaks are different failures: use after lifetime, two releases, and no release.
+- Use `unique_ptr` for exclusive ownership, `shared_ptr` for genuinely shared ownership, and `weak_ptr` only for non-owning observation.
+
+## Review checklist
+
+- Is this an automatic, dynamic, static, or thread-local object?
+- For a dynamic object, which type or owner is responsible for releasing it?
+- Is the pointer still valid after the object's lifetime ends?
+- Does a `shared_ptr` graph contain a cycle?
+- Is a function-local `static` initialized on first use, and does its destruction order matter?
+- Does a placement-`new` object require `std::launder` at the old pointer?
+
+## Standard references
+
+- `[basic.life]` — object lifetime, storage reuse, and the limits of pointer use
+- `[basic.stc]` — storage duration (automatic, static, thread, dynamic)
+- `[expr.new]` — allocation and construction
+- `[expr.delete]` — destruction and deallocation
+- `[util.smartptr.weak]` — `weak_ptr` observation and `lock()`
+- [cppreference: object lifetime](https://en.cppreference.com/w/cpp/language/lifetime)
+- [cppreference: storage duration](https://en.cppreference.com/w/cpp/language/storage_duration)
 
 ## See Also
 

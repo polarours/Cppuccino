@@ -22,10 +22,25 @@ CORE_WORDS = (
     'const', 'object-model', 'exception', 'allocator', 'memory-model',
     'concurrency', 'thread',
 )
-REVIEWED = {'const-correctness-pitfalls.md', 'lvalue-references.md'}
+REVIEWED = {
+    'const-correctness-pitfalls.md',
+    'data-race.md',
+    'dangling-lambda-captures.md',
+    'dangling-pointer.md',
+    'dangling-string-view.md',
+    'iterator-invalidation.md',
+    'lvalue-references.md',
+    'ownership-and-lifetime.md',
+    'reference-binding-rules.md',
+    'returning-reference-to-local-object.md',
+    'rvalue-references.md',
+    'undefined-behavior.md',
+}
 REFERENCE_RE = re.compile(
-    r'cppreference|eel\.is|wg21|\[basic\.|\[expr\.|\[class\.|\[temp\.|'
-    r'\[thread\.|\[intro\.|\[dcl\.', re.IGNORECASE)
+    r'cppreference|eel\.is|wg21|'
+    r'\[(?:basic\.|expr\.|class\.|temp\.|thread\.|intro\.|dcl\.|'
+    r'container\.|vector\.|string\.|deque\.|sequence\.|associative\.|'
+    r'unord\.|iterator\.|atomics\.|util\.|defns\.|func\.|stmt\.)', re.IGNORECASE)
 CODE_RE = re.compile(r'```cpp')
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z'_-]*")
 

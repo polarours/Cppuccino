@@ -2,14 +2,19 @@
 
 ## What is an Rvalue Reference?
 
-An rvalue reference (`T&&`) is a reference that binds to temporary objects — objects that are about to be destroyed, have no name, and typically appear on the right side of assignments.
+An rvalue reference (`T&&`) binds to rvalues: prvalues such as `42` and `x + 1`,
+and xvalues such as the result of `std::move(x)`. It is not synonymous with
+“temporary”: an xvalue can still refer to a named, live object.
 
 ```cpp
+#include <utility>
+
 int x = 42;
-int&& rref = 42;      // OK: 42 is an rvalue
-int&& rref2 = x + 1;  // OK: x + 1 produces a temporary
+int&& rref = 42;      // OK: 42 is a prvalue
+int&& rref2 = x + 1;  // OK: x + 1 produces a prvalue
 
 // int&& bad = x;      // ERROR: x is an lvalue
+int&& xvalue = std::move(x); // xvalue: still refers to x
 ```
 
 ## Key Properties
@@ -34,40 +39,53 @@ void wrapper(T&& arg);  // Can bind to both lvalues and rvalues
 Rvalue references allow stealing resources from temporaries:
 
 ```cpp
+#include <cstddef>
+
 class Buffer {
-    int* data;
-    size_t size;
+    int* data_ = nullptr;
+    std::size_t size_ = 0;
 public:
+    Buffer() = default;
+
     Buffer(Buffer&& other) noexcept
-        : data(other.data), size(other.size) {
-        other.data = nullptr;
-        other.size = 0;
+        : data_(other.data_), size_(other.size_) {
+        other.data_ = nullptr;
+        other.size_ = 0;
     }
+
+    Buffer(const Buffer&) = delete;
+    Buffer& operator=(const Buffer&) = delete;
+    ~Buffer() { delete[] data_; }
 };
 ```
 
 ### 3. Lifetime Extension
 
-Temporary objects bound to rvalue references have extended lifetime:
+A temporary bound directly to an rvalue reference has its lifetime extended to
+the reference's scope:
 
 ```cpp
 {
-    const int&& ref = 42;  // Temporary lives until end of scope
+    int&& ref = 42;  // temporary lives until the end of this scope
     // ref is valid here
 }
 ```
+
+This is direct binding, not a general guarantee. A reference returned from a
+function does not extend the temporary that lived inside the callee.
 
 ## Move Semantics
 
 ### The Problem
 
-Before C++11, returning large objects from functions required expensive copies:
+Before C++11, returning a large named local could not rely on move construction.
+Copy elision was permitted but not guaranteed, so a copy remained possible:
 
 ```cpp
 std::vector<int> createVector() {
     std::vector<int> result(1000);
     // ... fill result
-    return result;  // Expensive copy!
+    return result;  // possible copy before move semantics
 }
 ```
 
@@ -83,13 +101,20 @@ std::vector<int> createVector() {
 }
 ```
 
+C++17 guarantees elision when returning a prvalue. NRVO for a named local is
+still an optimization, not a guarantee; if it does not happen, the return uses
+move construction when available.
+
 ### std::move
 
-`std::move` doesn't move anything — it just casts an lvalue to an rvalue reference:
+`std::move` doesn't move anything — it casts an lvalue to an xvalue, which is an
+rvalue expression:
 
 ```cpp
+#include <utility>
+
 int x = 42;
-int&& rref = std::move(x);  // Now x's resource can be moved from
+int&& rref = std::move(x);  // x is now treated as movable
 ```
 
 ## Common Use Cases
@@ -147,7 +172,7 @@ After moving, the source object is in a valid but unspecified state:
 ```cpp
 std::string s = "hello";
 std::string moved = std::move(s);
-// s is valid but empty; don't rely on its value
+// s is valid but unspecified; do not rely on its value
 ```
 
 ### Moving from const Objects
@@ -172,10 +197,21 @@ int y = std::move(x);  // Same as copy
 
 | Feature | Lvalue Reference (`T&`) | Rvalue Reference (`T&&`) |
 |---------|------------------------|--------------------------|
-| Binds to | Named objects | Temporaries |
+| Binds to | lvalues | rvalues (prvalues and xvalues) |
 | Rebinding | Not allowed | Not allowed |
 | Primary use | Function parameters | Move semantics |
 | Syntax | `T& ref = obj;` | `T&& ref = temp;` |
+
+## Standard references
+
+- `[basic.lval]` — value categories
+- `[dcl.ref]` — reference types
+- `[class.temporary]` — temporary objects and lifetime extension
+- `[class.copy.ctor]` — copy and move constructors
+- `[class.copy.assign]` — copy and move assignment
+- `[temp.deduct.call]` — template deduction and forwarding references
+- [cppreference: rvalue references](https://en.cppreference.com/w/cpp/language/reference#Rvalue_references)
+- [cppreference: move constructor](https://en.cppreference.com/w/cpp/language/move_constructor)
 
 ## Example
 
@@ -185,8 +221,8 @@ A runnable version of this topic:
 
 ## Summary
 
-- Rvalue references bind to temporary objects
+- Rvalue references bind to rvalues (`prvalue`/`xvalue`), not only temporaries
 - They enable move semantics for efficient resource transfer
-- `std::move` casts to rvalue reference, enabling moves
-- Use `noexcept` on move operations for exception safety
+- `std::move` casts an lvalue to an xvalue, enabling moves
+- `noexcept` on move operations helps containers choose moves during reallocation
 - Moved-from objects are valid but unspecified

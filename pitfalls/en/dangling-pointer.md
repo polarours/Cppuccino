@@ -12,7 +12,7 @@ Before diving into dangling pointers, it helps to distinguish them from null poi
 
 #### I. Null Pointer
 
-A null pointer is explicitly “pointing to nothing”. Its value is `nullptr`. Dereferencing a null pointer is undefined behavior and, on most platforms, will crash immediately:
+A null pointer is explicitly “pointing to nothing”. Its value is `nullptr`. Dereferencing a null pointer is undefined behavior; on many platforms the hardware fault makes it fail fast, but the standard does not require that.
 
 ```cpp
 int* p = nullptr;
@@ -25,7 +25,7 @@ Characteristics:
 
 #### II. Wild Pointer
 
-A wild pointer is an uninitialized (or otherwise invalid) pointer that points to an indeterminate address. Dereferencing it is undefined behavior and the symptom is often unpredictable:
+A wild pointer is a pointer with an indeterminate or otherwise invalid address. An uninitialized pointer does not even have a well-defined value: copying or reading that value is undefined behavior, and dereferencing it is also undefined behavior:
 
 ```cpp
 int* p; // uninitialized wild pointer
@@ -41,7 +41,7 @@ In practice, wild pointers usually come from forgetting to initialize a pointer 
 
 #### III. Dangling Pointer
 
-A dangling pointer is the most dangerous kind: it once pointed to a real, valid object, but that object’s lifetime has ended (destructor ran or memory was freed):
+A dangling pointer is the most dangerous kind: it once pointed to a real, valid object, but that object’s lifetime has ended (destructor ran or memory was freed). After `delete`, the pointer does not become `nullptr`; it still holds an address, but that address no longer denotes a live object:
 
 ```cpp
 int* p = new int(42);
@@ -266,22 +266,28 @@ RAII is the core C++ pattern for managing resources by tying them to object life
 
 ```cpp
 #include <cstdio>
+#include <memory>
 #include <string>
 
 class FileHandle {
 public:
-	explicit FileHandle(const std::string& filename) {
-		file_ = std::fopen(filename.c_str(), "r");
-	}
+    explicit FileHandle(const std::string& filename)
+        : file_(std::fopen(filename.c_str(), "r")) {}
 
-	~FileHandle() {
-		if (file_) {
-			std::fclose(file_);
-		}
-	}
+    std::FILE* get() const noexcept {
+        return file_.get();
+    }
 
 private:
-	std::FILE* file_{};
+    struct FileCloser {
+        void operator()(std::FILE* file) const noexcept {
+            if (file) {
+                std::fclose(file);
+            }
+        }
+    };
+
+    std::unique_ptr<std::FILE, FileCloser> file_;
 };
 ```
 
@@ -292,7 +298,51 @@ If you must use raw pointers, some simple rules dramatically improve safety:
 - Always initialize pointers; avoid `int* p;`.
 - After `delete` (or other release), immediately set the pointer to `nullptr` to reduce accidental use-after-free.
 
-> Due to space limitations, we will not cover additional methods here. Interested readers are encouraged to consult relevant resources to learn more techniques for avoiding dangling pointers.
+Nulling is a guard rail, not an ownership model. It does not repair undefined behavior that has already occurred, and it does not fix other aliases to the same object. Prefer an explicit owner (`std::unique_ptr`, `std::shared_ptr`, or RAII) when lifetime is the real problem.
+
+> The next section shows how CI tools catch the failures that these habits miss.
+
+## 6. Detection and Hardening
+
+Run lifetime-sensitive tests under AddressSanitizer and UBSan:
+
+```bash
+g++ -std=c++20 -fsanitize=address,undefined -g -O1 main.cpp -o main
+./main
+```
+
+ASan reports the heap-use-after-free pattern when it observes the bad access; it
+is strong evidence for the failures it sees, but not a proof that all future
+inputs and schedules are safe. Use a separate sanitizer build in CI and keep the
+configuration separate from ThreadSanitizer.
+
+The repository's [Failure Atlas](../../docs/en/failure-atlas.md) keeps a use-after-free
+example that is compiled and run under ASan in CI; the broken variant is expected to
+report `heap-use-after-free`.
+
+Design hardening is still primary:
+
+1. make one owner responsible for each dynamic object;
+2. expose `std::unique_ptr` for exclusive ownership and `std::shared_ptr` only
+   when ownership is genuinely shared;
+3. use `std::weak_ptr` for observers that must not keep the object alive;
+4. avoid returning raw owning pointers;
+5. document whether an API borrows or owns the objects it receives.
+
+---
+
+## Standard references
+
+- `[basic.life]` — object lifetime rules
+- `[basic.stc]` — storage duration and deallocation
+- `[expr.delete]` — `delete` and `delete[]`
+- `[util.smartptr]` — `unique_ptr`, `shared_ptr`, and `weak_ptr`
+- [cppreference: delete expression](https://en.cppreference.com/w/cpp/language/delete)
+- [cppreference: `std::unique_ptr`](https://en.cppreference.com/w/cpp/memory/unique_ptr)
+- [cppreference: `std::shared_ptr`](https://en.cppreference.com/w/cpp/memory/shared_ptr)
+- [cppreference: `std::weak_ptr`](https://en.cppreference.com/w/cpp/memory/weak_ptr)
+
+---
 
 ## Example
 
@@ -300,7 +350,7 @@ A runnable version of this topic:
 
 - [pitfall-dangling-pointer.cpp](../../examples/pitfall-dangling-pointer.cpp)
 
-## 6. Conclusion
+## 7. Conclusion
 
 Dangling pointers are not “avoidable by language magic”, nor are they a flaw unique to C++. They are a byproduct of C++’s design trade-offs.
 
