@@ -7,6 +7,11 @@ readers and for stable references.
 
 ### Added
 
+- Added a bilingual `library/` collection: an annotated reading shelf with
+  technical and philosophy/life books, plus a C++ ecosystem map of widely
+  used projects and what each one teaches. The root README now carries an
+  accuracy note and surfaces only the technical shelf; the full collection
+  is linked from both READMEs and the documentation site.
 - Community health files: [Code of Conduct](CODE_OF_CONDUCT.md),
   [Security Policy](SECURITY.md), [Support](SUPPORT.md), `CODEOWNERS`, and
   structured GitHub issue forms for bugs and feature requests.

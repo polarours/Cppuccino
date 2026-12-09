@@ -243,9 +243,11 @@ def write(path: Path, text: str) -> None:
 
 def copy_tracked(prefix: str) -> None:
     """Copy only tracked files, so local build/ directories stay out."""
-    result = subprocess.run(['git', 'ls-files', prefix], cwd=REPO,
+    result = subprocess.run(['git', 'ls-files', '-z', prefix], cwd=REPO,
                             capture_output=True, text=True, check=True)
-    for rel in result.stdout.splitlines():
+    for rel in result.stdout.split('\0'):
+        if not rel:
+            continue
         source = REPO / rel
         target = SITE / rel
         if source.is_dir():
@@ -772,6 +774,12 @@ def build_config() -> dict:
             {'Interactive Labs': SITE_URL + 'lab/'},
         ]},
         {'Glossary': 'docs/i18n/terminology.md'},
+        {'Library': [
+            {'Reading Shelf': 'library/README.md'},
+            {'C++ Ecosystem': 'library/en/cpp-projects.md'},
+            {'书架': 'library/README_zh-CN.md'},
+            {'C++ 项目地图': 'library/zh/C++项目.md'},
+        ]},
         {'Tooling': 'tooling/index.md'},
     ]
 
@@ -908,6 +916,8 @@ def main() -> int:
     examples.mkdir(parents=True, exist_ok=True)
     for path in sorted((REPO / 'examples').glob('*.cpp')):
         shutil.copy2(path, examples / path.name)
+    for name in ('README.md', 'README.zh-CN.md'):
+        shutil.copy2(REPO / 'examples' / name, examples / name)
 
     images = SITE / 'assets' / 'images'
     images.mkdir(parents=True, exist_ok=True)
@@ -920,6 +930,7 @@ def main() -> int:
     # local build/ directories into the site.
     copy_tracked('cpp-mastery-roadmap')
     copy_tracked('tinyshell')
+    copy_tracked('library')
 
     write(SITE / 'en' / 'examples' / 'index.md', examples_page('en'))
     write(SITE / 'en' / 'projects' / 'index.md', projects_page('en'))

@@ -28,6 +28,14 @@
   <a href="https://polarours.github.io/Cppuccino/arcade/boss/">挑战悬垂指针 Boss</a>
 </p>
 
+## 关于准确性的说明
+
+> 这是一个个人 C++ 学习笔记，内容来自我的学习记录和当前理解，不是官方
+> C++ 参考手册。部分解释可能不完整，甚至存在错误。示例代码会在 CI 中编译和
+> 运行，但这不等于每个概念解释都已被证明。发现问题欢迎
+> [开 issue](https://github.com/polarours/Cppuccino/issues/new/choose)；
+> 提问和纠错都非常欢迎。
+
 ## 快速统计
 
 数字由 `tools/check_stats.py` 重新统计，始终与仓库保持一致。
@@ -86,6 +94,20 @@ Python，进去跑 `tools/run_all_checks.sh` 即可。
     [C++ 内存模型与原子操作基础](docs/中文版/C++内存模型与原子操作基础.md)
   - 代码：[virtual-dispatch-and-slicing.cpp](examples/virtual-dispatch-and-slicing.cpp)
 
+## 技术书架
+
+书是实践的补充，不是替代。这里收集与仓库内容相互配合的技术书。
+
+| 书 | 读它是为了 |
+|---|---|
+| *Effective Modern C++* | 类型推导、move 语义、智能指针、lambda |
+| *C++ Concurrency in Action* | 线程、原子操作与内存模型 |
+| *C++ Templates: The Complete Guide* | 模板、约束与可读的泛型代码 |
+| *The C++ Standard Library* | 容器、算法与失效规则 |
+| *Design Patterns* | 反复出现的设计的词汇与权衡 |
+
+[查看带笔记的完整书架 →](library/zh/书籍.md)
+
 ## 路线图总览
 
 [精通路线图](cpp-mastery-roadmap/00-overview.zh-CN.md) 是一条分阶段的学习路径——
@@ -108,9 +130,27 @@ Python，进去跑 `tools/run_all_checks.sh` 即可。
 | 42 | 性能模式 | 3 |
 | 43 | 工具链模式（CMake, CI/CD, 包管理） | 3 |
 
+## C++ 生态地图
+
+一张小型、带观点的 C++ 项目地图，列出值得打开来看的常用项目。
+这不是 star 排行榜；每个项目教的是不同的工程课程。
+
+| 项目 | 方向 | 为什么打开 |
+|---|---|---|
+| fmt | 格式化 / API 设计 | 现代、可读的 API 设计 |
+| nlohmann/json | JSON / header-only C++ | 易用的 API 与解析器设计 |
+| spdlog | 日志 / 异步 I/O | 快速日志与 sink 架构 |
+| GoogleTest | 测试 | 测试结构、断言与 fixture |
+| protobuf | schema / 代码生成 | IDL、兼容性与跨语言工具链 |
+| cpp-httplib | 网络 | 紧凑的 HTTP 服务端设计 |
+| simdjson | 性能 | SIMD 解析与测量 |
+| LLVM | 编译器基础设施 | 大型 C++ 架构 |
+
+[查看带笔记的 C++ 项目地图 →](library/zh/C++项目.md)
+
 ## 仓库地图
 
-四类内容彼此交叉链接：读懂一个想法之后，可以接着看它怎么出错、怎么验证、怎么落地。
+五类内容彼此交叉链接：读懂一个想法之后，可以接着看它怎么出错、怎么验证、怎么落地。
 
 ### 文档
 
@@ -124,6 +164,15 @@ Python，进去跑 `tools/run_all_checks.sh` 即可。
   [Simple 数据库](docs/en/simple-db-api.md)、
   [任务调度器](docs/en/task-scheduler-api.md)、
   [连接池](docs/en/connection-pool-api.md)
+
+### 书架与项目地图
+
+- [library/README_zh-CN.md](library/README_zh-CN.md)：
+  经过筛选的书籍和 C++ 项目，说明能学什么、从哪里开始
+- [书架](library/zh/书籍.md)：
+  技术书，注明什么时候读、读完后练什么
+- [C++ 生态地图](library/zh/C++项目.md)：
+  常用项目，按它们能教的工程课程组织
 
 ### 工具
 
