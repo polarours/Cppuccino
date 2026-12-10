@@ -28,6 +28,16 @@
   <a href="https://polarours.github.io/Cppuccino/arcade/boss/">Fight the Dangling Pointer</a>
 </p>
 
+## A Note on Accuracy
+
+> This is a personal C++ learning notebook, built from my study notes and my
+> current understanding. It is not an official C++ reference, and some
+> explanations may be incomplete or wrong. Code examples are compiled and
+> run in CI, but that does not prove every conceptual claim. If you find a
+> mistake, please
+> [open an issue](https://github.com/polarours/Cppuccino/issues/new/choose);
+> questions and corrections are welcome.
+
 ## Quick Stats
 
 Counts are recomputed by `tools/check_stats.py`, so they stay in step with the repository.
@@ -88,6 +98,21 @@ The published site is at
     [C++ Memory Model and Atomics Basics](docs/en/cpp-memory-model-and-atomics-basics.md)
   - Code: [virtual-dispatch-and-slicing.cpp](examples/virtual-dispatch-and-slicing.cpp)
 
+## Reading Shelf
+
+Books are companions to practice, not a substitute for it. This shelf
+collects the technical books that pair with the repository.
+
+| Book | Read it for |
+|---|---|
+| *Effective Modern C++* | Type deduction, move semantics, smart pointers, lambdas |
+| *C++ Concurrency in Action* | Threads, atomics, and the memory model |
+| *C++ Templates: The Complete Guide* | Templates, constraints, and readable generic code |
+| *The C++ Standard Library* | Containers, algorithms, and invalidation rules |
+| *Design Patterns* | Vocabulary and tradeoffs for recurring designs |
+
+[Browse the annotated reading shelf →](library/en/books.md)
+
 ## Roadmap Overview
 
 The [Mastery Roadmap](cpp-mastery-roadmap/00-overview.md) is a staged path through
@@ -110,9 +135,27 @@ the material — an index, not a syllabus to finish.
 | 42 | Performance Patterns | 3 |
 | 43 | Toolchain Patterns (CMake, CI/CD, Package Manager) | 3 |
 
+## C++ Ecosystem
+
+A small, opinionated map of widely used C++ projects worth opening. This
+is not a star ranking; each project teaches a different engineering lesson.
+
+| Project | Area | Why open it |
+|---|---|---|
+| fmt | Formatting / API design | Modern, readable API design |
+| nlohmann/json | JSON / header-only C++ | Ergonomic API and parser design |
+| spdlog | Logging / async I/O | Fast logging and sink architecture |
+| GoogleTest | Testing | Test structure, assertions, fixtures |
+| protobuf | Schema / code generation | IDL, compatibility, cross-language tooling |
+| cpp-httplib | Networking | Compact HTTP server design |
+| simdjson | Performance | SIMD parsing and measurement |
+| LLVM | Compiler infrastructure | Large-scale C++ architecture |
+
+[Browse the annotated C++ project map →](library/en/cpp-projects.md)
+
 ## Repository Map
 
-Four kinds of material, cross-linked so an idea can be read, tested, and then used.
+Five kinds of material, cross-linked so an idea can be read, tested, and then used.
 
 ### Documentation
 
@@ -126,6 +169,16 @@ Four kinds of material, cross-linked so an idea can be read, tested, and then us
   [Simple Database](docs/en/simple-db-api.md),
   [Task Scheduler](docs/en/task-scheduler-api.md),
   [Connection Pool](docs/en/connection-pool-api.md)
+
+### Library
+
+- [library/README.md](library/README.md):
+  Curated books and C++ projects, with notes on what to learn and where to
+  start
+- [Reading shelf](library/en/books.md):
+  Technical books, with notes on when to read and what to practice
+- [C++ ecosystem map](library/en/cpp-projects.md):
+  Widely used projects organized by the engineering lesson they teach
 
 ### Tooling
 
