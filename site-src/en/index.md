@@ -24,4 +24,3 @@ One cycle at a time: read an idea, inspect how it fails, then change code.
 - [Strategy pattern](../docs/en/strategy-pattern.md)
 - [Undefined behavior](../docs/en/undefined-behavior.md)
 - [Move semantics](../docs/en/understanding-the-semantics-of-std::move.md)
-- [中文入口](../zh/)
