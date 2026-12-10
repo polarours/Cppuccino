@@ -10,13 +10,21 @@
     { code: 'fr', label: 'Français', short: 'FR', path: 'fr/' }
   ];
   var THEMES = [
-    { key: 'light', label: 'Light', icon: '☀', section: 'Mode' },
-    { key: 'dark', label: 'Dark', icon: '☾', section: 'Mode' },
-    { key: 'arcade', label: 'Arcade', icon: '✦', section: 'Skin' },
-    { key: 'retro', label: 'Retro', icon: '▤', section: 'Skin' }
+    { key: 'light', icon: '☀', section: 'mode' },
+    { key: 'dark', icon: '☾', section: 'mode' },
+    { key: 'arcade', icon: '✦', section: 'skin' },
+    { key: 'retro', icon: '▤', section: 'skin' }
   ];
+  var THEME_TEXT = {
+    en: { light: 'Light', dark: 'Dark', arcade: 'Arcade', retro: 'Retro', mode: 'Mode', skin: 'Skin' },
+    zh: { light: '亮色', dark: '暗色', arcade: 'Arcade', retro: 'Retro', mode: '模式', skin: '皮肤' },
+    ko: { light: '밝게', dark: '어둡게', arcade: 'Arcade', retro: 'Retro', mode: '모드', skin: '스킨' },
+    ja: { light: 'ライト', dark: 'ダーク', arcade: 'Arcade', retro: 'Retro', mode: 'モード', skin: 'スキン' },
+    fr: { light: 'Clair', dark: 'Sombre', arcade: 'Arcade', retro: 'Retro', mode: 'Mode', skin: 'Style' }
+  };
 
   var currentTheme = 'light';
+  var openButton = null;
 
   try {
     var saved = localStorage.getItem(THEME_KEY);
@@ -59,25 +67,36 @@
     return THEMES[0];
   }
 
-  function closeMenus() {
+  function themeText() {
+    return THEME_TEXT[activeLocale()] || THEME_TEXT.en;
+  }
+
+  function closeMenus(restoreFocus) {
     var controls = document.querySelector('.site-controls');
     if (!controls) return;
     Array.prototype.forEach.call(
       controls.querySelectorAll('.site-control__menu'),
-      function (menu) { menu.hidden = true; }
+      function (menu) {
+        menu.dataset.open = 'false';
+        menu.setAttribute('aria-hidden', 'true');
+      }
     );
     Array.prototype.forEach.call(
       controls.querySelectorAll('.site-control__button'),
       function (button) { button.setAttribute('aria-expanded', 'false'); }
     );
+    if (restoreFocus && openButton) openButton.focus();
+    openButton = null;
   }
 
   function toggleMenu(button, menu) {
-    var willOpen = menu.hidden;
-    closeMenus();
+    var willOpen = menu.dataset.open !== 'true';
+    closeMenus(false);
     if (willOpen) {
-      menu.hidden = false;
+      menu.dataset.open = 'true';
+      menu.setAttribute('aria-hidden', 'false');
       button.setAttribute('aria-expanded', 'true');
+      openButton = button;
       var first = menu.querySelector('.site-control__option');
       if (first && typeof first.focus === 'function') first.focus();
     }
@@ -113,7 +132,8 @@
     var menu = document.createElement('div');
     menu.className = 'site-control__menu';
     menu.setAttribute('role', 'menu');
-    menu.hidden = true;
+    menu.dataset.open = 'false';
+    menu.setAttribute('aria-hidden', 'true');
 
     LOCALES.forEach(function (locale) {
       var option = makeOption('a', locale.label);
@@ -122,7 +142,7 @@
       option.setAttribute('hreflang', locale.code);
       option.setAttribute('lang', locale.code === 'zh' ? 'zh-CN' : locale.code);
       option.dataset.locale = locale.code;
-      option.addEventListener('click', closeMenus);
+      option.addEventListener('click', function () { closeMenus(false); });
       menu.appendChild(option);
     });
 
@@ -142,30 +162,32 @@
     var button = makeButton('site-control__button', 'Theme');
     button.dataset.siteThemeButton = 'true';
     button.innerHTML = '<span class="site-control__icon" aria-hidden="true">☀</span>' +
-      '<span class="site-control__label">Light</span>' +
+      '<span class="site-control__label">' + themeText().light + '</span>' +
       '<span class="site-control__chevron" aria-hidden="true">▾</span>';
 
     var menu = document.createElement('div');
     menu.className = 'site-control__menu';
     menu.setAttribute('role', 'menu');
-    menu.hidden = true;
+    menu.dataset.open = 'false';
+    menu.setAttribute('aria-hidden', 'true');
 
-    var section = 'Mode';
+    var section = 'mode';
     THEMES.forEach(function (theme) {
       if (theme.section !== section) {
         var separator = document.createElement('div');
         separator.className = 'site-control__section';
-        separator.textContent = theme.section;
+        separator.dataset.themeSection = theme.section;
+        separator.textContent = themeText()[theme.section];
         menu.appendChild(separator);
         section = theme.section;
       }
-      var option = makeOption('button', theme.label);
+      var option = makeOption('button', themeText()[theme.key]);
       option.dataset.theme = theme.key;
       option.setAttribute('aria-checked', 'false');
       option.addEventListener('click', function () {
         currentTheme = theme.key;
         applyTheme();
-        closeMenus();
+        closeMenus(false);
       });
       menu.appendChild(option);
     });
@@ -190,14 +212,21 @@
       var icon = button.querySelector('.site-control__icon');
       var label = button.querySelector('.site-control__label');
       if (icon) icon.textContent = theme.icon;
-      if (label) label.textContent = theme.label;
-      button.setAttribute('aria-label', 'Theme: ' + theme.label);
+      if (label) label.textContent = themeText()[theme.key];
+      button.setAttribute('aria-label', 'Theme: ' + themeText()[theme.key]);
     }
     Array.prototype.forEach.call(
       controls.querySelectorAll('[data-theme]'),
       function (option) {
+        option.textContent = themeText()[option.dataset.theme];
         option.setAttribute('aria-checked',
           option.dataset.theme === theme.key ? 'true' : 'false');
+      }
+    );
+    Array.prototype.forEach.call(
+      controls.querySelectorAll('.site-control__section'),
+      function (section) {
+        section.textContent = themeText()[section.dataset.themeSection];
       }
     );
   }
@@ -249,10 +278,10 @@
   }
 
   document.addEventListener('click', function (event) {
-    if (!event.target.closest('.site-control')) closeMenus();
+    if (!event.target.closest('.site-control')) closeMenus(false);
   });
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape') closeMenus();
+    if (event.key === 'Escape') closeMenus(true);
   });
 
   init();
