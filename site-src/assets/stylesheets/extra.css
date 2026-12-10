@@ -32,6 +32,40 @@
   height: auto;
 }
 
+.hero-banner-picture {
+  display: block;
+}
+
+.hero-banner--dark {
+  display: none;
+}
+
+html[data-read-theme='dark'] .hero-banner--light,
+html[data-read-theme='arcade'] .hero-banner--light {
+  display: none;
+}
+
+html[data-read-theme='dark'] .hero-banner--dark,
+html[data-read-theme='arcade'] .hero-banner--dark {
+  display: block;
+}
+
+body.site-home .md-content__inner > h1:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+body.site-home .site-hero {
+  padding-top: 0.9rem;
+}
+
 .eyebrow {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.78rem;

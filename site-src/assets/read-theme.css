@@ -1,9 +1,10 @@
 @import url('fonts.css');
 
-/* Three switchable skins for the Read mode. Material keeps its own layout and
-   search; these override only the palette and a few display details. */
-
+/* Light and dark are the two primary reading modes. Arcade and Retro are
+   optional skins, kept behind the theme menu rather than in the header. */
 :root,
+html[data-read-theme='light'],
+html[data-read-theme='light'] body,
 html[data-read-theme='cappuccino'],
 html[data-read-theme='cappuccino'] body {
   --rd-accent: #a36d2f;
@@ -20,6 +21,25 @@ html[data-read-theme='cappuccino'] body {
   --rd-display-font: 'Space Grotesk', 'Inter', sans-serif;
   --cpp-ink: #1f2328;
   --cpp-copper: #a36d2f;
+}
+
+html[data-read-theme='dark'],
+html[data-read-theme='dark'] body {
+  --rd-accent: #c8a06a;
+  --md-primary-fg-color: #17110d;
+  --md-primary-bg-color: #f5e9d6;
+  --md-accent-fg-color: var(--rd-accent);
+  --md-default-bg-color: #17110d;
+  --md-default-fg-color: #f5e9d6;
+  --md-default-fg-color--light: #b09a80;
+  --md-default-fg-color--lightest: #3a2c20;
+  --md-typeset-color: #f5e9d6;
+  --md-typeset-a-color: #e2af6b;
+  --md-footer-bg-color: #221913;
+  --rd-display-font: 'Space Grotesk', 'Inter', sans-serif;
+  --cpp-ink: #f5e9d6;
+  --cpp-copper: #c8a06a;
+  --md-code-bg-color: #241b14;
 }
 
 html[data-read-theme='arcade'],
@@ -58,7 +78,9 @@ html[data-read-theme='retro'] body {
   --cpp-copper: #a36d2f;
 }
 
+html[data-read-theme='light'] body,
 html[data-read-theme='cappuccino'] body,
+html[data-read-theme='dark'] body,
 html[data-read-theme='arcade'] body,
 html[data-read-theme='retro'] body {
   background-color: var(--md-default-bg-color);
@@ -107,43 +129,137 @@ html[data-read-theme='retro'] .md-header__title {
   letter-spacing: -0.04em;
 }
 
-.read-theme-switch {
+/* Header controls: a locale menu and a theme menu. The header already owns
+   search and the repository link; keeping the mode label short avoids the
+   three-button wall the old read-theme switch produced. */
+.site-controls {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  margin-left: 0.6rem;
+  gap: 0.3rem;
+  margin-left: 0.35rem;
 }
 
-.read-theme-switch button {
+.site-control {
+  position: relative;
+}
+
+.site-control__button {
   appearance: none;
-  border: 1px solid currentColor;
-  border-radius: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.9rem;
+  padding: 0.15rem 0.45rem;
+  border: 0;
+  border-radius: 0.25rem;
   background: transparent;
   color: inherit;
-  font-family: 'JetBrains Mono', 'VT323', monospace;
-  font-size: 0.62rem;
-  letter-spacing: 0.08em;
-  padding: 0.22rem 0.42rem;
   cursor: pointer;
-  opacity: 0.72;
-  transition: opacity 140ms ease-out, background 140ms ease-out;
+  font-family: 'JetBrains Mono', 'Noto Sans Mono', monospace;
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  opacity: 0.78;
+  transition: background 140ms ease-out, opacity 140ms ease-out;
 }
 
-.read-theme-switch button:hover,
-.read-theme-switch button[aria-pressed='true'] {
+.site-control__button:hover,
+.site-control__button[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.14);
   opacity: 1;
-  background: var(--rd-accent);
-  color: var(--md-primary-fg-color);
+}
+
+.site-control__icon {
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.site-control__chevron {
+  font-size: 0.62rem;
+  opacity: 0.8;
+}
+
+.site-control__menu {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 20;
+  min-width: 11.5rem;
+  margin: 0;
+  padding: 0.3rem 0.2rem;
+  list-style: none;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.3rem;
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.16);
+}
+
+.site-control__menu[hidden] {
+  display: none;
+}
+
+.site-control__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.45rem 0.55rem;
+  border: 0;
+  border-radius: 0.2rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  text-align: left;
+  text-decoration: none;
+}
+
+.site-control__option:hover,
+.site-control__option:focus-visible {
+  background: var(--md-default-fg-color--lightest);
+}
+
+.site-control__option[aria-current='true'],
+.site-control__option[aria-checked='true'] {
+  color: var(--rd-accent);
+  font-weight: 600;
+}
+
+.site-control__section {
+  padding: 0.55rem 0.55rem 0.3rem;
+  color: var(--md-default-fg-color--light);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 @media screen and (max-width: 760px) {
-  .read-theme-switch button {
-    font-size: 0.55rem;
-    padding: 0.18rem 0.3rem;
+  .site-control__button {
+    min-height: 1.7rem;
+    padding: 0.12rem 0.3rem;
+  }
+
+  .site-control__label,
+  .site-control__chevron {
+    display: none;
+  }
+
+  .site-controls {
+    gap: 0.1rem;
+    margin-left: 0.2rem;
+  }
+
+  .site-control__menu {
+    min-width: 10.5rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .read-theme-switch button { transition: none; }
+  .site-control__button { transition: none; }
   html[data-read-theme='arcade'] body::before { display: none; }
 }
