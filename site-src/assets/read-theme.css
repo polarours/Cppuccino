@@ -141,6 +141,10 @@ html[data-read-theme='retro'] .md-header__title {
   margin-left: 0.35rem;
 }
 
+.site-nav-hidden {
+  display: none !important;
+}
+
 .site-control {
   position: relative;
 }

@@ -37,4 +37,3 @@ sequence, not decoration.
 ## Where to begin
 
 - **English:** [Start here](en/) · [Concepts](docs/en/) · [Pitfalls](pitfalls/en/) · [Examples](en/examples/) · [Projects](en/projects/)
-- **中文：** [从这里开始](zh/) · [概念文档](docs/中文版/) · [陷阱文章](pitfalls/中文版/) · [示例](zh/examples/) · [项目](zh/projects/)

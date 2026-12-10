@@ -54,6 +54,21 @@
     return 'en';
   }
 
+  function syncNavLocale() {
+    var locale = activeLocale();
+    var items = document.querySelectorAll(
+      '.md-sidebar--primary .md-nav__item--nested'
+    );
+    Array.prototype.forEach.call(items, function (item) {
+      var label = item.querySelector('label.md-nav__link .md-ellipsis');
+      if (!label) return;
+      var name = label.textContent.trim();
+      var hide = (name === 'English' && locale !== 'en') ||
+                 (name === '中文' && locale !== 'zh');
+      item.classList.toggle('site-nav-hidden', hide);
+    });
+  }
+
   function siteRoot() {
     var logo = document.querySelector('.md-header__button.md-logo');
     var href = logo ? logo.getAttribute('href') : null;
@@ -275,6 +290,7 @@
       header.insertBefore(controls, source || null);
     }
     syncControls();
+    syncNavLocale();
   }
 
   document.addEventListener('click', function (event) {
