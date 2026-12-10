@@ -313,7 +313,7 @@
   try {
     state.lang = localStorage.getItem(LANG_KEY) === 'zh' ? 'zh' : 'en';
     const savedTheme = localStorage.getItem(THEME_KEY);
-    if (['cappuccino', 'arcade', 'retro'].indexOf(savedTheme) >= 0) {
+    if (['light', 'dark', 'arcade', 'retro', 'cappuccino'].indexOf(savedTheme) >= 0) {
       state.theme = savedTheme;
     }
   } catch (_) {}

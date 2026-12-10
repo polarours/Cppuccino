@@ -7,6 +7,11 @@ readers and for stable references.
 
 ### Added
 
+- Added a compact top-right language menu (English, 中文, 한국어, 日本語,
+  Français) and a Light/Dark theme menu; Arcade and Retro are now secondary
+  skins in that menu rather than three competing header buttons. Added
+  Korean, Japanese and French entry pages as interface entry points while
+  the article translations remain in progress.
 - Added a bilingual `library/` collection: an annotated reading shelf with
   technical and philosophy/life books, plus a C++ ecosystem map of widely
   used projects and what each one teaches. The root README now carries an

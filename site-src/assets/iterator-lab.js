@@ -101,7 +101,7 @@
   try {
     state.lang = localStorage.getItem(LANG_KEY) === 'zh' ? 'zh' : 'en';
     var savedTheme = localStorage.getItem(THEME_KEY);
-    if (['cappuccino', 'arcade', 'retro'].indexOf(savedTheme) >= 0) {
+    if (['light', 'dark', 'arcade', 'retro', 'cappuccino'].indexOf(savedTheme) >= 0) {
       state.theme = savedTheme;
     }
   } catch (_) {}
@@ -110,7 +110,7 @@
   var embedded = params.get('embed') === '1';
   if (embedded) document.body.classList.add('embed');
   if (params.get('lang') === 'zh' || params.get('lang') === 'en') state.lang = params.get('lang');
-  if (['cappuccino', 'arcade', 'retro'].indexOf(params.get('theme')) >= 0) state.theme = params.get('theme');
+  if (['light', 'dark', 'arcade', 'retro', 'cappuccino'].indexOf(params.get('theme')) >= 0) state.theme = params.get('theme');
 
   function $(id) { return document.getElementById(id); }
   function t() { return TEXT[state.lang]; }

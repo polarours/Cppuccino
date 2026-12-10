@@ -1,13 +1,13 @@
 <div class="site-hero">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/images/cppuccino-banner-dark.svg">
-  <img src="assets/images/cppuccino-banner-light.svg" alt="Cppuccino — bilingual C++ notebook" class="hero-banner">
+<picture class="hero-banner-picture">
+  <img src="assets/images/cppuccino-banner-light.svg" alt="Cppuccino — bilingual C++ notebook" class="hero-banner hero-banner--light">
+  <img src="assets/images/cppuccino-banner-dark.svg" alt="Cppuccino — bilingual C++ notebook" class="hero-banner hero-banner--dark">
 </picture>
 
 <p class="eyebrow">One C++ idea, in two languages, with runnable proof.</p>
 
-<p class="lang-switch"><a href="arcade/"><strong>▶ ENTER THE ARCADE</strong></a> · <a href="lab/"><strong>INTERACTIVE LABS</strong></a> · <a href="en/">English</a> · <a href="zh/">中文</a> · <a href="https://github.com/polarours/Cppuccino">GitHub</a></p>
+<p class="lang-switch"><a href="arcade/"><strong>▶ ENTER THE ARCADE</strong></a> · <a href="lab/"><strong>INTERACTIVE LABS</strong></a> · <a href="https://github.com/polarours/Cppuccino">GitHub</a></p>
 
 </div>
 
