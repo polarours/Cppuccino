@@ -69,6 +69,58 @@
     });
   }
 
+  function resultLocale(href) {
+    var path;
+    try {
+      path = decodeURIComponent(new URL(href, window.location.href).pathname);
+    } catch (_) {
+      path = href || '';
+    }
+    if (path.indexOf('/中文版/') !== -1 ||
+        path.indexOf('/zh/') !== -1 ||
+        /\/zh$/.test(path)) return 'zh';
+    if (path.indexOf('/ko/') !== -1) return 'ko';
+    if (path.indexOf('/ja/') !== -1) return 'ja';
+    if (path.indexOf('/fr/') !== -1) return 'fr';
+    return 'en';
+  }
+
+  function syncSearchLocale() {
+    var locale = activeLocale();
+    var target = (locale === 'en' || locale === 'zh') ? locale : 'en';
+    var items = document.querySelectorAll(
+      '.md-search-result__list > li.md-search-result__item'
+    );
+    if (!items.length) return;
+    var visible = 0;
+    Array.prototype.forEach.call(items, function (item) {
+      var link = item.querySelector('a.md-search-result__link');
+      if (!link) return;
+      var hide = resultLocale(link.getAttribute('href')) !== target;
+      item.classList.toggle('site-search-hidden', hide);
+      if (!hide) visible += 1;
+    });
+    var meta = document.querySelector('.md-search-result__meta');
+    if (meta) {
+      var count = visible + ' matching document' +
+        (visible === 1 ? '' : 's');
+      if (meta.textContent !== count) meta.textContent = count;
+    }
+  }
+
+  function observeSearch() {
+    var result = document.querySelector('.md-search-result');
+    if (!result) return;
+    if (result.dataset.localeObserver !== 'true') {
+      new MutationObserver(syncSearchLocale).observe(result, {
+        childList: true,
+        subtree: true
+      });
+      result.dataset.localeObserver = 'true';
+    }
+    syncSearchLocale();
+  }
+
   function siteRoot() {
     var logo = document.querySelector('.md-header__button.md-logo');
     var href = logo ? logo.getAttribute('href') : null;
@@ -291,6 +343,7 @@
     }
     syncControls();
     syncNavLocale();
+    observeSearch();
   }
 
   document.addEventListener('click', function (event) {

@@ -145,6 +145,10 @@ html[data-read-theme='retro'] .md-header__title {
   display: none !important;
 }
 
+.site-search-hidden {
+  display: none !important;
+}
+
 .site-control {
   position: relative;
 }

@@ -7,6 +7,9 @@ readers and for stable references.
 
 ### Added
 
+- The docs search now filters result documents to the active interface
+  language: English pages show English results, Chinese pages show Chinese
+  results, and the visible result count follows the filter.
 - Added a compact top-right language menu (English, 中文, 한국어, 日本語,
   Français) and a Light/Dark theme menu; Arcade and Retro are now secondary
   skins in that menu rather than three competing header buttons. Added
