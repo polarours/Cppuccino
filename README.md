@@ -153,9 +153,21 @@ is not a star ranking; each project teaches a different engineering lesson.
 
 [Browse the annotated C++ project map →](library/en/cpp-projects.md)
 
+## Agent Kit
+
+`agent-kit/` packages independent skills for agents working on C/C++ code:
+code-health checks, C++ invariants, language boundaries, and build/test rules.
+The skills are evidence-first and read-only by default; they do not replace
+cppreference or a human review.
+
+- [Agent Kit overview](agent-kit/README.md)
+- [Code health](agent-kit/skills/cpp-code-health/SKILL.md)
+- [C++ invariants](agent-kit/skills/cpp-core-invariants/SKILL.md)
+- [Language bridges](agent-kit/skills/cpp-language-bridges/SKILL.md)
+
 ## Repository Map
 
-Five kinds of material, cross-linked so an idea can be read, tested, and then used.
+Six kinds of material, cross-linked so an idea can be read, tested, and then used.
 
 ### Documentation
 
@@ -179,6 +191,12 @@ Five kinds of material, cross-linked so an idea can be read, tested, and then us
   Technical books, with notes on when to read and what to practice
 - [C++ ecosystem map](library/en/cpp-projects.md):
   Widely used projects organized by the engineering lesson they teach
+
+### Agent Kit
+
+- [agent-kit/README.md](agent-kit/README.md):
+  Independent skills for code health, C++ invariants, language boundaries
+  and build/test work
 
 ### Tooling
 

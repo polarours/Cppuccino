@@ -75,6 +75,9 @@ run "terminology: bilingual docs use one vocabulary" \
 run "site: assembled pages have no broken links" \
     bash -c 'python3 tools/build_site.py >/dev/null && python3 tools/check_links.py .site'
 
+run "agent-kit: code-health audit tests" \
+    python3 -m unittest agent-kit/skills/cpp-code-health/tests/test_audit.py
+
 run "projects: the READMEs agree with their twin and their build" \
     python3 tools/check_project_readmes.py
 

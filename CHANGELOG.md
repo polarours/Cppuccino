@@ -7,6 +7,11 @@ readers and for stable references.
 
 ### Added
 
+- Added `agent-kit/`, a package of independent skills for agents working on
+  C/C++ code: code-health audits, core C++ invariants, language boundaries,
+  and build/test rules. The code-health skill includes a read-only compiler/
+  sanitizer audit script and tests; it reports a check matrix and verdict,
+  never a fabricated health score.
 - The docs search now filters result documents to the active interface
   language: English pages show English results, Chinese pages show Chinese
   results, and the visible result count follows the filter.

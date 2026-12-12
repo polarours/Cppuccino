@@ -1,0 +1,11 @@
+{
+  "name": "cppuccino-agent-kit",
+  "version": "0.1.0",
+  "description": "Independent agent skills for C++ code health, invariants, language bridges and build/test work.",
+  "skills": [
+    "cpp-code-health",
+    "cpp-core-invariants",
+    "cpp-language-bridges",
+    "cpp-build-and-test"
+  ]
+}

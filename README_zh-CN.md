@@ -148,9 +148,18 @@ Python，进去跑 `tools/run_all_checks.sh` 即可。
 
 [查看带笔记的 C++ 项目地图 →](library/zh/C++项目.md)
 
+## Agent Kit
+
+`agent-kit/` 提供一组独立 skill，面向处理 C/C++ 代码的 agent：代码健康检查、C++ 核心不变量、跨语言边界和构建/测试规则。它们默认只读、以证据为准，不替代 cppreference 或人工 review。
+
+- [Agent Kit 总览](agent-kit/README.md)
+- [代码健康检查](agent-kit/skills/cpp-code-health/SKILL.md)
+- [C++ 核心不变量](agent-kit/skills/cpp-core-invariants/SKILL.md)
+- [跨语言边界](agent-kit/skills/cpp-language-bridges/SKILL.md)
+
 ## 仓库地图
 
-五类内容彼此交叉链接：读懂一个想法之后，可以接着看它怎么出错、怎么验证、怎么落地。
+六类内容彼此交叉链接：读懂一个想法之后，可以接着看它怎么出错、怎么验证、怎么落地。
 
 ### 文档
 
@@ -173,6 +182,11 @@ Python，进去跑 `tools/run_all_checks.sh` 即可。
   技术书，注明什么时候读、读完后练什么
 - [C++ 生态地图](library/zh/C++项目.md)：
   常用项目，按它们能教的工程课程组织
+
+### Agent Kit
+
+- [agent-kit/README.md](agent-kit/README.md)：
+  面向 agent 的独立 skill：代码健康检查、C++ 核心不变量、跨语言边界和构建/测试
 
 ### 工具
 

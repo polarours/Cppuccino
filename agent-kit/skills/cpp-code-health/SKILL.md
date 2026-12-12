@@ -1,0 +1,155 @@
+---
+name: cpp-code-health
+description: Audit C/C++ code with compiler and sanitizer evidence.
+version: 0.1.0
+author: polarours (polarours), Hermes Agent
+license: MIT
+platforms: [linux, macos]
+metadata:
+  hermes:
+    tags: [cpp, code-health, audit, sanitizers, review]
+    related_skills: [cpp-core-invariants, cpp-build-and-test, cpp-language-bridges]
+---
+
+# C++ Code Health
+
+An evidence-first audit of local C/C++ code. It compiles the target, collects
+warnings, runs sanitizers when an executable is available, and reports only
+what the tools actually observed. It does not assign a health score and does
+not edit source files.
+
+## When to Use
+
+- A C/C++ file or project may have a lifetime, memory, concurrency or
+  undefined-behavior problem.
+- A compiler warning or sanitizer report needs to become an actionable report.
+- A review needs a baseline check before proposing a refactor.
+- A project needs a repeatable health check rather than a one-off opinion.
+
+Don't use for:
+
+- “Explain this C++ feature” or general syntax questions.
+- Code that is outside this repository.
+- A numeric health score, a style-only review, or an automatic fix.
+- Running untrusted code uploaded by a third party.
+
+## Prerequisites
+
+- Python 3.9+ with the standard library only.
+- `g++` for C++ and `gcc` for C; the compiler must support the requested
+  sanitizer.
+- Run from the repository root. The script rejects targets outside the
+  repository.
+
+## How to Run
+
+Single file with the full default checks:
+
+```bash
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  examples/pitfall-dangling-pointer.cpp \
+  --checks compile,warnings,asan,ubsan \
+  --format markdown
+```
+
+Project directory, bounded file count:
+
+```bash
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  cpp-mastery-roadmap/02-intermediate/tiny-http-server \
+  --checks compile,warnings,asan,ubsan \
+  --max-files 20 \
+  --format json
+```
+
+C source:
+
+```bash
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  path/to/file.c --std c11 --checks compile,warnings,asan,ubsan
+```
+
+The JSON form is the machine-readable report; the Markdown form is for a
+human or an agent's final response. The script writes temporary binaries only
+in its temporary directory.
+
+## Procedure
+
+1. **Resolve the scope.** Identify one file or one directory below the
+   repository root. Completion: the target exists and contains at least one
+   supported source file.
+2. **Inspect the target class.** Headers and sources without `main()` cannot
+   produce runtime sanitizer evidence. Completion: know whether the report
+   can be runtime or static only.
+3. **Run the tool.** Use the checks that apply; default is
+   `compile,warnings,asan,ubsan`. Add `tsan` only when the target uses threads.
+   Completion: the JSON report contains a `checks` row for every requested
+   check.
+4. **Read the evidence.** For each finding, read `message`, `evidence`, `file`,
+   `line` and `related`. Completion: every reported issue has a tool output
+   or a compiler diagnostic behind it.
+5. **Report the verdict.** Use `healthy`, `issues-found`, `inconclusive` or
+   `static-only` exactly as the report gives it. Completion: no skipped check
+   is described as passed.
+6. **Map to learning material.** If `related` is present, mention the
+   repository article. Do not claim it is verified unless the article's audit
+   status says so.
+
+## Quick Reference
+
+```text
+--checks compile,warnings,run,asan,ubsan,tsan
+--std c++20 | c++17 | c11
+--format markdown | json
+--max-files N
+--timeout seconds
+```
+
+The check statuses are:
+
+| Status | Meaning |
+|---|---|
+| `pass` | Tool ran and reported no issue in its scope. |
+| `fail` | Tool ran and reported a failure. |
+| `skipped` | The target has no runtime surface, or a check was not requested. |
+| `inconclusive` | A requested check could not be executed reliably. |
+| `tool-missing` | The compiler or sanitizer is unavailable. |
+
+## Pitfalls
+
+- **A clean compiler is not a clean program.** Warnings and compilation do not
+  detect heap lifetime or data races; the report says `static-only` when
+  sanitizers could not run.
+- **Sanitizers are not proofs.** ASan/UBSan detect only executions that
+  actually happen. State this in the final report when relevant.
+- **Headers have no runtime surface.** Sanitizer checks are skipped for a
+  header, not passed.
+- **Warnings can be noisy.** Report the exact diagnostic and let a human decide
+  whether it is a real defect; do not silently suppress warnings.
+- **No health score.** “Four checks passed” is not a percentage. Preserve the
+  check matrix and verdict.
+- **No edits.** This skill is read-only. A fix belongs in a separate, reviewed
+  change.
+
+## Verification
+
+Use a known unsafe file and a known safe file:
+
+```bash
+# Unsafe: expect issues-found and an AddressSanitizer finding.
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  /path/inside/repo/unsafe.cpp --checks compile,warnings,asan,ubsan --format json
+
+# Safe: expect healthy only if runtime checks actually ran.
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  examples/pitfall-dangling-pointer.cpp --checks compile,warnings,asan,ubsan
+```
+
+The skill is working only when the unsafe case produces a real tool finding
+and the safe case does not invent one.
+
+## References
+
+- [`references/severity.md`](references/severity.md) — the finding vocabulary.
+- `tools/check_warnings.py`, `tools/run_sanitizers.py` — repository checks
+  that this script complements rather than duplicates.
