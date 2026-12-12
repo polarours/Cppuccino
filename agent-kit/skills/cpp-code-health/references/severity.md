@@ -16,7 +16,8 @@ summaries.
 |---|---|
 | `healthy` | All requested checks that have a runtime surface ran and passed. |
 | `static-only` | Compile/warning checks passed, but no runtime check could run. |
-| `issues-found` | At least one tool reported a failure or warning, or a source diagnosis exists. |
+| `issues-found` | At least one new or unbaselined finding exists. |
+| `known-issues` | Findings match the baseline; no new finding was introduced. |
 | `inconclusive` | A requested check could not be executed reliably, so no health claim is justified. |
 
 Do not translate a verdict into a score. Do not call a `static-only` result

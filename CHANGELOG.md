@@ -16,6 +16,9 @@ readers and for stable references.
   `compile`, `warnings` and `tests`, runs project tests under separate
   ASan/UBSan or TSan builds, and emits SARIF 2.1.0 for GitHub code scanning.
   It avoids false link/include findings from isolated per-file compiles.
+- Code-health audits now support stable, line-independent baselines,
+  `--new-only`, `--fail-on-new` and a `known-issues` verdict, so CI can gate
+  on newly introduced findings without failing on accepted historical ones.
 - The docs search now filters result documents to the active interface
   language: English pages show English results, Chinese pages show Chinese
   results, and the visible result count follows the filter.

@@ -103,6 +103,10 @@ in its temporary directory.
 --format markdown | json | sarif
 --max-files N
 --timeout seconds
+--baseline FILE
+--write-baseline FILE
+--new-only
+--fail-on-new
 ```
 
 `--format sarif` emits SARIF 2.1.0 for GitHub code scanning; the JSON form is
@@ -111,6 +115,30 @@ target graph for `tests`: it configures/builds in a temporary directory, runs
 CTest, and runs a separate ASan/UBSan or TSan project build. This avoids false
 link/include findings from compiling each file as an isolated translation
 unit.
+
+### Baseline workflow
+
+1. Run the audit once and write the known state:
+
+```bash
+python3 .../audit.py path/to/project \
+  --checks compile,warnings,asan,ubsan,tests \
+  --write-baseline .cppuccino-baseline.json
+```
+
+2. In CI, compare only new findings:
+
+```bash
+python3 .../audit.py path/to/project \
+  --checks compile,warnings,asan,ubsan,tests \
+  --baseline .cppuccino-baseline.json \
+  --new-only --fail-on-new --format sarif
+```
+
+Fingerprints deliberately exclude line numbers, so adding a comment or moving
+code does not make a known issue look new. ASan/TSan addresses and process IDs
+are normalized. A baseline is still not a proof: it records accepted known
+findings, not safety.
 
 The check statuses are:
 
@@ -121,6 +149,16 @@ The check statuses are:
 | `skipped` | The target has no runtime surface, or a check was not requested. |
 | `inconclusive` | A requested check could not be executed reliably. |
 | `tool-missing` | The compiler or sanitizer is unavailable. |
+
+Verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| `healthy` | All requested checks with a runtime surface ran and passed. |
+| `static-only` | Static checks passed, but no runtime check could run. |
+| `issues-found` | At least one new or unbaselined finding exists. |
+| `known-issues` | All findings match the baseline; no new finding was introduced. |
+| `inconclusive` | A requested check could not be executed reliably. |
 
 ## Pitfalls
 

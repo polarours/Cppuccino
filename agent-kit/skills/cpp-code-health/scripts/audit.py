@@ -13,6 +13,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -149,6 +150,23 @@ def sanitizer_line(output: str) -> int | None:
     return None
 
 
+def stable_fingerprint(kind: str, file: str, message: str) -> str:
+    """A line-independent identity for baseline matching.
+
+    Line numbers are intentionally excluded: inserting a comment should not
+    make a known finding look new. Addresses and process ids are normalized
+    because ASan and TSan include them in their messages.
+    """
+    normalized = re.sub(r'0x[0-9a-fA-F]+', '0xADDR', message)
+    normalized = re.sub(r'==\d+==', '==PID==', normalized)
+    normalized = re.sub(r'\b(pid|thread|tid)\s+\d+\b', r'\1 #', normalized)
+    normalized = re.sub(r'\b\d+\s+bytes?\b', '# bytes', normalized)
+    digest = hashlib.sha256(
+        f'{kind}|{file}|{normalized}'.encode('utf-8')
+    ).hexdigest()
+    return digest[:32]
+
+
 def finding(
     kind: str,
     severity: str,
@@ -171,13 +189,15 @@ def finding(
     if 'runtime error' in lowered or 'undefinedbehaviorsanitizer' in lowered:
         related.append('docs/en/undefined-behavior.md')
 
+    file_name = relative(path, repo)
     result = {
         'kind': kind,
         'severity': severity,
-        'file': relative(path, repo),
+        'file': file_name,
         'line': line,
         'message': message.strip(),
         'evidence': evidence.strip()[-4000:],
+        'fingerprint': stable_fingerprint(kind, file_name, message),
     }
     result['related'] = [item for item in related if (repo / item).exists()]
     return result
@@ -536,10 +556,43 @@ def audit_project(target: Path, repo: Path, checks_requested: list[str],
     return findings, checks, limits
 
 
-def verdict_for(findings: list[dict], checks: list[dict]) -> str:
+def load_baseline(path: Path) -> set[str]:
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f'cannot read baseline {path}: {exc}')
+    entries = data.get('findings', data if isinstance(data, list) else [])
+    fingerprints = set()
+    for entry in entries:
+        if isinstance(entry, dict) and entry.get('fingerprint'):
+            fingerprints.add(str(entry['fingerprint']))
+    return fingerprints
+
+
+def make_baseline_document(target: str, findings: list[dict]) -> dict:
+    return {
+        'version': 1,
+        'target': target,
+        'findings': [
+            {
+                'fingerprint': item['fingerprint'],
+                'kind': item['kind'],
+                'severity': item['severity'],
+                'file': item['file'],
+                'message': item['message'],
+            }
+            for item in findings
+        ],
+    }
+
+
+def verdict_for(findings: list[dict], checks: list[dict],
+                 known_issues: int = 0) -> str:
     if any(item['severity'] in {'critical', 'error', 'warning'}
            for item in findings):
         return 'issues-found'
+    if known_issues:
+        return 'known-issues'
     if any(item['status'] == 'fail' for item in checks):
         return 'issues-found'
     if any(item['status'] in {'inconclusive', 'tool-missing'}
@@ -688,8 +741,21 @@ def main() -> int:
                         help='seconds per compiler/process invocation')
     parser.add_argument('--format', choices=['markdown', 'json', 'sarif'],
                         default='markdown')
+    parser.add_argument('--baseline',
+                        help='JSON baseline to compare against')
+    parser.add_argument('--write-baseline',
+                        help='write the current findings as a baseline')
+    parser.add_argument('--new-only', action='store_true',
+                        help='show only findings not present in the baseline')
+    parser.add_argument('--fail-on-new', action='store_true',
+                        help='exit 1 when the baseline has new findings')
     parser.add_argument('--max-files', type=int, default=100)
     args = parser.parse_args()
+
+    if args.new_only and not args.baseline:
+        parser.error('--new-only requires --baseline')
+    if args.fail_on_new and not args.baseline:
+        parser.error('--fail-on-new requires --baseline')
 
     repo = find_repo_root()
     target = Path(args.target).expanduser()
@@ -764,6 +830,54 @@ def main() -> int:
         'findings': all_findings,
         'limits': all_limits,
     }
+
+    baseline_fingerprints = None
+    baseline_path = None
+    if args.baseline:
+        baseline_path = Path(args.baseline).expanduser()
+        baseline_fingerprints = load_baseline(baseline_path)
+        known = 0
+        new = 0
+        for item in report['findings']:
+            item['new'] = item['fingerprint'] not in baseline_fingerprints
+            if item['new']:
+                new += 1
+            else:
+                known += 1
+        fixed = len(baseline_fingerprints) - known
+        report_findings = (
+            [item for item in report['findings'] if item['new']]
+            if args.new_only else report['findings']
+        )
+        report['findings'] = report_findings
+        report['baseline'] = {
+            'path': relative(baseline_path, repo)
+            if baseline_path.resolve().is_relative_to(repo)
+            else '<baseline>',
+            'matched': known,
+            'new': new,
+            'fixed': max(0, fixed),
+            'total': known + new,
+        }
+        report['verdict'] = verdict_for(
+            [item for item in report['findings'] if item.get('new')]
+            if args.new_only else
+            [item for item in report['findings'] if item.get('new')],
+            report['checks'],
+            known_issues=known if new == 0 else 0,
+        )
+
+    if args.write_baseline:
+        baseline_file = Path(args.write_baseline).expanduser()
+        baseline_file.parent.mkdir(parents=True, exist_ok=True)
+        document = make_baseline_document(
+            report['target'], sanitize_value(all_findings, repo),
+        )
+        baseline_file.write_text(
+            json.dumps(document, indent=2, ensure_ascii=False) + '\n',
+            encoding='utf-8',
+        )
+
     report = sanitize_value(report, repo)
     if args.format == 'json':
         print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -771,6 +885,8 @@ def main() -> int:
         print(sarif(report))
     else:
         print(markdown(report), end='')
+    if args.fail_on_new and report.get('baseline', {}).get('new', 0) > 0:
+        return 1
     return 0
 
 

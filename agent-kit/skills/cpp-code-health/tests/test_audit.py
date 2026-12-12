@@ -114,6 +114,72 @@ class AuditTests(unittest.TestCase):
             ))
 
     @unittest.skipUnless(shutil.which('g++'), 'g++ is not available')
+    def test_baseline_tracks_new_findings(self):
+        with tempfile.TemporaryDirectory(
+            prefix='.audit-baseline-', dir=REPO / 'agent-kit/skills/cpp-code-health/tests'
+        ) as temporary:
+            source = Path(temporary) / 'probe.cpp'
+            baseline = Path(temporary) / 'baseline.json'
+            source.write_text('int main() { return 0; }\n', encoding='utf-8')
+            write = run_audit_raw(
+                source,
+                '--checks', 'compile',
+                '--format', 'json',
+                '--write-baseline', str(baseline),
+            )
+            self.assertEqual(write.returncode, 0, write.stderr)
+
+            source.write_text(UNSAFE, encoding='utf-8')
+            compare = run_audit_raw(
+                source,
+                '--checks', 'compile,asan',
+                '--format', 'json',
+                '--baseline', str(baseline),
+                '--new-only',
+                '--fail-on-new',
+            )
+            self.assertEqual(compare.returncode, 1, compare.stderr)
+            report = json.loads(compare.stdout)
+            self.assertEqual(report['baseline']['new'], 1)
+            self.assertEqual(report['verdict'], 'issues-found')
+            self.assertEqual(len(report['findings']), 1)
+            self.assertFalse(report['findings'][0]['new'] is False)
+
+            repeat = run_audit_raw(
+                source,
+                '--checks', 'compile,asan',
+                '--format', 'json',
+                '--baseline', str(baseline),
+                '--new-only',
+                '--fail-on-new',
+            )
+            self.assertEqual(repeat.returncode, 1, repeat.stderr)
+
+    @unittest.skipUnless(shutil.which('g++'), 'g++ is not available')
+    def test_baseline_marks_known_issue_without_new(self):
+        with tempfile.TemporaryDirectory(
+            prefix='.audit-known-', dir=REPO / 'agent-kit/skills/cpp-code-health/tests'
+        ) as temporary:
+            source = Path(temporary) / 'probe.cpp'
+            baseline = Path(temporary) / 'baseline.json'
+            source.write_text(UNSAFE, encoding='utf-8')
+            write = run_audit_raw(
+                source, '--checks', 'compile,asan',
+                '--format', 'json', '--write-baseline', str(baseline),
+            )
+            self.assertEqual(write.returncode, 0, write.stderr)
+            compare = run_audit_raw(
+                source, '--checks', 'compile,asan',
+                '--format', 'json', '--baseline', str(baseline),
+                '--new-only',
+            )
+            self.assertEqual(compare.returncode, 0, compare.stderr)
+            report = json.loads(compare.stdout)
+            self.assertEqual(report['baseline']['new'], 0)
+            self.assertEqual(report['verdict'], 'known-issues')
+            self.assertEqual(report['findings'], [])
+
+    @unittest.skipUnless(shutil.which('g++'), 'g++ is not available')
     def test_sarif_shape(self):
         with tempfile.TemporaryDirectory(
             prefix='.audit-sarif-', dir=REPO / 'agent-kit/skills/cpp-code-health/tests'
