@@ -98,12 +98,19 @@ in its temporary directory.
 ## Quick Reference
 
 ```text
---checks compile,warnings,run,asan,ubsan,tsan
+--checks compile,warnings,run,asan,ubsan,tsan,tests
 --std c++20 | c++17 | c11
---format markdown | json
+--format markdown | json | sarif
 --max-files N
 --timeout seconds
 ```
+
+`--format sarif` emits SARIF 2.1.0 for GitHub code scanning; the JSON form is
+the full report. A directory containing `CMakeLists.txt` uses the project
+target graph for `tests`: it configures/builds in a temporary directory, runs
+CTest, and runs a separate ASan/UBSan or TSan project build. This avoids false
+link/include findings from compiling each file as an isolated translation
+unit.
 
 The check statuses are:
 

@@ -38,6 +38,26 @@ python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
   examples/ --max-files 20
 ```
 
+For a CMake project, include the project-level test check:
+
+```bash
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  cpp-mastery-roadmap/02-intermediate/tiny-http-server \
+  --checks compile,warnings,asan,ubsan,tests \
+  --format json
+```
+
+For GitHub code scanning, emit SARIF:
+
+```bash
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  path/to/project --format sarif > cppuccino.sarif
+```
+
+A CMake project is built in a temporary directory; the audit does not modify
+the project's build tree. A project with `tests` uses CTest, and a separate
+sanitizer build runs the same tests under ASan/UBSan or TSan.
+
 ## Design rules
 
 - **Evidence over memory.** A finding needs a command and real output.

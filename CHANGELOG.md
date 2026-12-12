@@ -12,6 +12,10 @@ readers and for stable references.
   and build/test rules. The code-health skill includes a read-only compiler/
   sanitizer audit script and tests; it reports a check matrix and verdict,
   never a fabricated health score.
+- The code-health audit now uses a CMake project's target graph for
+  `compile`, `warnings` and `tests`, runs project tests under separate
+  ASan/UBSan or TSan builds, and emits SARIF 2.1.0 for GitHub code scanning.
+  It avoids false link/include findings from isolated per-file compiles.
 - The docs search now filters result documents to the active interface
   language: English pages show English results, Chinese pages show Chinese
   results, and the visible result count follows the filter.

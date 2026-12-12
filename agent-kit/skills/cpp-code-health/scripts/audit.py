@@ -29,7 +29,7 @@ EXCLUDED_PARTS = {
     '.git', '.site', 'build', 'site', 'node_modules', 'third_party',
     'vendor', 'external_baselines', 'runs',
 }
-DEFAULT_CHECKS = ['compile', 'warnings', 'asan', 'ubsan']
+DEFAULT_CHECKS = ['compile', 'warnings', 'asan', 'ubsan', 'tests']
 WARNING_FLAGS = [
     '-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion',
 ]
@@ -356,6 +356,186 @@ def audit_file(path: Path, repo: Path, checks_requested: list[str],
     return findings, checks, limits
 
 
+def audit_project(target: Path, repo: Path, checks_requested: list[str],
+                  timeout: int, temp_root: Path
+                  ) -> tuple[list[dict], list[dict], list[str]]:
+    """Run a CMake/CTest check only when the target is a CMake project."""
+    findings: list[dict] = []
+    checks: list[dict] = []
+    limits: list[str] = []
+
+    if 'tests' not in checks_requested:
+        return findings, checks, limits
+    if not target.is_dir() or not (target / 'CMakeLists.txt').is_file():
+        add_check(checks, 'tests', 'skipped', '', '',
+                  'not a CMake project; no project-level test command')
+        return findings, checks, limits
+
+    cmake = shutil.which('cmake')
+    ctest = shutil.which('ctest')
+    if not cmake:
+        add_check(checks, 'tests', 'tool-missing', '', '',
+                  'cmake is not installed')
+        limits.append('tests: cmake is not installed')
+        return findings, checks, limits
+    if not ctest:
+        add_check(checks, 'tests', 'tool-missing', '', '',
+                  'ctest is not installed')
+        limits.append('tests: ctest is not installed')
+        return findings, checks, limits
+
+    build_dir = temp_root / 'cmake-build'
+    configure = [
+        cmake, '-S', str(target), '-B', str(build_dir),
+        '-DBUILD_TESTING=ON',
+        '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+        '-DCMAKE_BUILD_TYPE=Debug',
+    ]
+    project_timeout = max(timeout, 120)
+    result = run_process(configure, project_timeout, target)
+    output = (result.stdout or '') + (result.stderr or '')
+    add_check(
+        checks, 'cmake.configure',
+        'pass' if result.returncode == 0 else 'fail',
+        shlex.join(configure), output,
+        f'cmake configure returned {result.returncode}',
+    )
+    if result.returncode != 0:
+        findings.append(finding(
+            'cmake', 'error', target, repo,
+            'CMake configure failed', evidence=output,
+        ))
+        return findings, checks, limits
+
+    build = [cmake, '--build', str(build_dir), '--parallel', '2']
+    result = run_process(build, project_timeout, target)
+    output = (result.stdout or '') + (result.stderr or '')
+    build_findings = parse_diagnostics(output, target, repo, 'build', 'warning')
+    findings.extend(build_findings)
+    add_check(
+        checks, 'cmake.build',
+        'pass' if result.returncode == 0 else 'fail',
+        shlex.join(build), output,
+        f'cmake build returned {result.returncode}',
+    )
+    if result.returncode != 0:
+        findings.append(finding(
+            'cmake', 'error', target, repo,
+            'CMake build failed', evidence=output,
+        ))
+        return findings, checks, limits
+
+    test = [ctest, '--test-dir', str(build_dir), '--output-on-failure']
+    result = run_process(test, project_timeout, target)
+    output = (result.stdout or '') + (result.stderr or '')
+    no_tests = (
+        'No tests were found' in output or
+        'No test configuration file found' in output
+    )
+    status = 'skipped' if no_tests else (
+        'pass' if result.returncode == 0 else 'fail'
+    )
+    add_check(
+        checks, 'tests', status, shlex.join(test), output,
+        'no CTest tests discovered' if no_tests else
+        f'ctest returned {result.returncode}',
+    )
+    if no_tests:
+        limits.append('tests: CMake project configured but no CTest tests were found')
+    elif result.returncode != 0:
+        findings.append(finding(
+            'tests', 'error', target, repo,
+            'CTest failed', evidence=output,
+        ))
+
+    sanitizer_sets = []
+    if 'asan' in checks_requested or 'ubsan' in checks_requested:
+        sanitizer_sets.append((
+            [name for name in ('asan', 'ubsan') if name in checks_requested],
+            ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'],
+            'sanitizers',
+        ))
+    if 'tsan' in checks_requested:
+        sanitizer_sets.append((
+            ['tsan'], ['-fsanitize=thread', '-fno-omit-frame-pointer'],
+            'tsan',
+        ))
+
+    for names, sanitizer_flags, label in sanitizer_sets:
+        if not names:
+            continue
+        flags = ' '.join(sanitizer_flags + ['-g', '-O1'])
+        sanitizer_build = temp_root / ('cmake-' + label)
+        configure = [
+            cmake, '-S', str(target), '-B', str(sanitizer_build),
+            '-DBUILD_TESTING=ON',
+            '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+            '-DCMAKE_BUILD_TYPE=Debug',
+            '-DCMAKE_C_FLAGS=' + flags,
+            '-DCMAKE_CXX_FLAGS=' + flags,
+            '-DCMAKE_EXE_LINKER_FLAGS=' + ' '.join(sanitizer_flags),
+            '-DCMAKE_SHARED_LINKER_FLAGS=' + ' '.join(sanitizer_flags),
+        ]
+        result = run_process(configure, project_timeout, target)
+        output = (result.stdout or '') + (result.stderr or '')
+        if result.returncode != 0:
+            for name in names:
+                add_check(checks, name, 'fail', shlex.join(configure),
+                          output, 'sanitizer CMake configure failed')
+            findings.append(finding(
+                'sanitizer', 'error', target, repo,
+                f'{label} configure failed', evidence=output,
+            ))
+            continue
+
+        build = [cmake, '--build', str(sanitizer_build), '--parallel', '2']
+        result = run_process(build, project_timeout, target)
+        output = (result.stdout or '') + (result.stderr or '')
+        if result.returncode != 0:
+            for name in names:
+                add_check(checks, name, 'fail', shlex.join(build),
+                          output, 'sanitizer build failed')
+            findings.append(finding(
+                'sanitizer', 'error', target, repo,
+                f'{label} build failed', evidence=output,
+            ))
+            continue
+
+        test = [ctest, '--test-dir', str(sanitizer_build),
+                '--output-on-failure']
+        result = run_process(test, project_timeout, target)
+        output = (result.stdout or '') + (result.stderr or '')
+        if 'No tests were found' in output or 'No test configuration file found' in output:
+            for name in names:
+                add_check(checks, name, 'skipped', shlex.join(test), output,
+                          'no CTest tests discovered for sanitizer run')
+            limits.append(f'{label}: CMake project configured but no CTest tests')
+            continue
+
+        hit = bool(SANITIZER_RE.search(output))
+        status = 'fail' if result.returncode != 0 or hit else 'pass'
+        for name in names:
+            add_check(checks, name, status, shlex.join(test), output,
+                      f'ctest returned {result.returncode}; sanitizer signal={hit}')
+        if hit:
+            message = next(
+                (line.strip() for line in output.splitlines()
+                 if SANITIZER_RE.search(line)),
+                f'{label} reported an issue',
+            )
+            findings.append(finding(
+                names[0], 'critical', target, repo, message,
+                line=sanitizer_line(output), evidence=output,
+            ))
+        elif result.returncode != 0:
+            findings.append(finding(
+                'tests', 'error', target, repo,
+                f'{label} CTest failed', evidence=output,
+            ))
+
+    return findings, checks, limits
+
+
 def verdict_for(findings: list[dict], checks: list[dict]) -> str:
     if any(item['severity'] in {'critical', 'error', 'warning'}
            for item in findings):
@@ -368,6 +548,88 @@ def verdict_for(findings: list[dict], checks: list[dict]) -> str:
     if any(item['status'] == 'skipped' for item in checks):
         return 'static-only'
     return 'healthy'
+
+
+def sarif(report: dict) -> str:
+    """Emit SARIF 2.1.0 so GitHub code scanning can annotate findings."""
+    rules = []
+    rule_index = {}
+    for item in report['findings']:
+        rule_id = 'cppuccino.' + item['kind']
+        if rule_id in rule_index:
+            continue
+        rule_index[rule_id] = len(rules)
+        rules.append({
+            'id': rule_id,
+            'name': item['kind'],
+            'shortDescription': {'text': f'Cppuccino {item["kind"]} finding'},
+            'helpUri': 'https://github.com/polarours/Cppuccino',
+            'defaultConfiguration': {
+                'level': (
+                    'error' if item['severity'] in {'critical', 'error'}
+                    else 'warning'
+                ),
+            },
+        })
+
+    level_for = {
+        'critical': 'error',
+        'error': 'error',
+        'warning': 'warning',
+        'info': 'note',
+    }
+    results = []
+    for item in report['findings']:
+        rule_id = 'cppuccino.' + item['kind']
+        location = {'uri': item['file']}
+        region = {'startLine': item.get('line') or 1, 'startColumn': 1}
+        results.append({
+            'ruleId': rule_id,
+            'ruleIndex': rule_index[rule_id],
+            'level': level_for.get(item['severity'], 'warning'),
+            'message': {'text': item['message']},
+            'locations': [{
+                'physicalLocation': {
+                    'artifactLocation': location,
+                    'region': region,
+                },
+            }],
+            'partialFingerprints': {
+                'cppuccino/v1': (
+                    f'{item["kind"]}|{item["file"]}|{item.get("line") or 0}|'
+                    f'{item["message"]}'
+                ),
+            },
+            'properties': {
+                'related': item.get('related', []),
+                'severity': item['severity'],
+            },
+        })
+
+    document = {
+        '$schema': 'https://json.schemastore.org/sarif-2.1.0.json',
+        'version': '2.1.0',
+        'runs': [{
+            'tool': {
+                'driver': {
+                    'name': 'cppuccino-code-health',
+                    'informationUri': 'https://github.com/polarours/Cppuccino',
+                    'rules': rules,
+                },
+            },
+            'invocations': [{
+                'executionSuccessful': True,
+                'properties': {'verdict': report['verdict']},
+            }],
+            'results': results,
+            'properties': {
+                'target': report['target'],
+                'checks': report['checks'],
+                'limits': report['limits'],
+            },
+        }],
+    }
+    return json.dumps(document, indent=2, ensure_ascii=False)
 
 
 def markdown(report: dict) -> str:
@@ -424,7 +686,8 @@ def main() -> int:
     parser.add_argument('--std', help='compiler standard; default c++20 or c11')
     parser.add_argument('--timeout', type=int, default=30,
                         help='seconds per compiler/process invocation')
-    parser.add_argument('--format', choices=['markdown', 'json'], default='markdown')
+    parser.add_argument('--format', choices=['markdown', 'json', 'sarif'],
+                        default='markdown')
     parser.add_argument('--max-files', type=int, default=100)
     args = parser.parse_args()
 
@@ -436,7 +699,7 @@ def main() -> int:
         raise SystemExit(f'target must be inside the repository: {repo}')
 
     requested = [item.strip() for item in args.checks.split(',') if item.strip()]
-    unknown = set(requested) - {'compile', 'warnings', 'run', 'asan', 'ubsan', 'tsan'}
+    unknown = set(requested) - {'compile', 'warnings', 'run', 'asan', 'ubsan', 'tsan', 'tests'}
     if unknown:
         raise SystemExit(f'unknown checks: {sorted(unknown)}')
 
@@ -446,6 +709,10 @@ def main() -> int:
     if len(sources) > args.max_files:
         raise SystemExit(
             f'too many sources ({len(sources)}); limit is {args.max_files}')
+
+    is_cmake_project = (
+        target.is_dir() and (target / 'CMakeLists.txt').is_file()
+    )
 
     toolchain = 'unknown'
     try:
@@ -460,14 +727,32 @@ def main() -> int:
     all_limits: list[str] = []
     with tempfile.TemporaryDirectory(prefix='cppuccino-health-') as temporary:
         temp_root = Path(temporary)
-        for path in sources:
-            findings, checks, limits = audit_file(
-                path, repo, requested, standard_for(path, args.std),
-                args.timeout, temp_root,
+        if is_cmake_project and 'tests' in requested:
+            # A CMake project's own target graph is the authority for include
+            # paths and link order. Auditing the same files as isolated
+            # translation units would create false link/include findings.
+            findings, checks, limits = audit_project(
+                target, repo, requested, args.timeout, temp_root,
             )
             all_findings.extend(findings)
             all_checks.extend(checks)
             all_limits.extend(limits)
+        else:
+            for path in sources:
+                findings, checks, limits = audit_file(
+                    path, repo, requested, standard_for(path, args.std),
+                    args.timeout, temp_root,
+                )
+                all_findings.extend(findings)
+                all_checks.extend(checks)
+                all_limits.extend(limits)
+            if target.is_dir():
+                findings, checks, limits = audit_project(
+                    target, repo, requested, args.timeout, temp_root,
+                )
+                all_findings.extend(findings)
+                all_checks.extend(checks)
+                all_limits.extend(limits)
 
     report = {
         'target': relative(target, repo),
@@ -482,6 +767,8 @@ def main() -> int:
     report = sanitize_value(report, repo)
     if args.format == 'json':
         print(json.dumps(report, indent=2, ensure_ascii=False))
+    elif args.format == 'sarif':
+        print(sarif(report))
     else:
         print(markdown(report), end='')
     return 0
