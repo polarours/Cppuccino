@@ -98,7 +98,7 @@ in its temporary directory.
 ## Quick Reference
 
 ```text
---checks compile,warnings,run,asan,ubsan,tsan,tests
+--checks compile,warnings,run,asan,ubsan,tsan,tests,tidy
 --std c++20 | c++17 | c11
 --format markdown | json | sarif
 --max-files N
@@ -107,7 +107,13 @@ in its temporary directory.
 --write-baseline FILE
 --new-only
 --fail-on-new
+--changed-since REV
 ```
+
+`--changed-since` limits source discovery to files changed in the working tree
+against a revision (including untracked source files). CI should pass its base
+branch, for example `--changed-since origin/master`. If no source file in
+scope changed, the verdict is `no-changed-sources` and the command exits 0.
 
 `--format sarif` emits SARIF 2.1.0 for GitHub code scanning; the JSON form is
 the full report. A directory containing `CMakeLists.txt` uses the project
@@ -115,6 +121,13 @@ target graph for `tests`: it configures/builds in a temporary directory, runs
 CTest, and runs a separate ASan/UBSan or TSan project build. This avoids false
 link/include findings from compiling each file as an isolated translation
 unit.
+
+`tidy` is opt-in and runs `clang-tidy` against the project's generated
+`compile_commands.json`. It is only available in CMake project mode when
+`tests` is also requested. The project's `.clang-tidy` configuration is
+respected; Clang's default check set is intentionally not narrowed by this
+tool. Treat tidy diagnostics as findings, not proof: use a baseline to keep
+historical diagnostics from hiding a new regression.
 
 ### Baseline workflow
 
@@ -158,6 +171,7 @@ Verdicts:
 | `static-only` | Static checks passed, but no runtime check could run. |
 | `issues-found` | At least one new or unbaselined finding exists. |
 | `known-issues` | All findings match the baseline; no new finding was introduced. |
+| `no-changed-sources` | Changed-files mode was used and no C/C++ source changed. |
 | `inconclusive` | A requested check could not be executed reliably. |
 
 ## Pitfalls

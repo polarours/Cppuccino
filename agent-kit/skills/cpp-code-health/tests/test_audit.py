@@ -114,6 +114,25 @@ class AuditTests(unittest.TestCase):
             ))
 
     @unittest.skipUnless(shutil.which('g++'), 'g++ is not available')
+    def test_changed_since_scopes_sources(self):
+        with tempfile.TemporaryDirectory(
+            prefix='.audit-changed-', dir=REPO / 'agent-kit/skills/cpp-code-health/tests'
+        ) as temporary:
+            source = Path(temporary) / 'probe.cpp'
+            source.write_text('int main() { return 0; }\n', encoding='utf-8')
+            report = json.loads(run_audit_raw(
+                REPO / 'agent-kit/skills/cpp-code-health/tests',
+                '--checks', 'compile',
+                '--format', 'json',
+                '--changed-since', 'HEAD',
+            ).stdout)
+            self.assertEqual(report['verdict'], 'healthy')
+            self.assertIn(
+                source.relative_to(REPO).as_posix(),
+                report['changed_files'],
+            )
+
+    @unittest.skipUnless(shutil.which('g++'), 'g++ is not available')
     def test_baseline_tracks_new_findings(self):
         with tempfile.TemporaryDirectory(
             prefix='.audit-baseline-', dir=REPO / 'agent-kit/skills/cpp-code-health/tests'

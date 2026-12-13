@@ -19,6 +19,11 @@ readers and for stable references.
 - Code-health audits now support stable, line-independent baselines,
   `--new-only`, `--fail-on-new` and a `known-issues` verdict, so CI can gate
   on newly introduced findings without failing on accepted historical ones.
+- `--changed-since REV` scopes an audit to changed working-tree sources,
+  including untracked files, and reports `no-changed-sources` when nothing
+  relevant changed.
+- CMake project audits now support opt-in `clang-tidy` via the generated
+  `compile_commands.json`, with project-local `.clang-tidy` configuration.
 - The docs search now filters result documents to the active interface
   language: English pages show English results, Chinese pages show Chinese
   results, and the visible result count follows the filter.

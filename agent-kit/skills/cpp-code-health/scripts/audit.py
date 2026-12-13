@@ -65,7 +65,7 @@ def relative(path: Path, repo: Path) -> str:
         return str(path.resolve())
 
 
-def discover_sources(target: Path) -> list[Path]:
+def discover_sources(target: Path, changed_paths: set[Path] | None = None) -> list[Path]:
     if target.is_file():
         candidates = [target]
     elif target.is_dir():
@@ -79,8 +79,34 @@ def discover_sources(target: Path) -> list[Path]:
             continue
         if any(part in EXCLUDED_PARTS for part in path.parts):
             continue
+        if changed_paths is not None and path.resolve() not in changed_paths:
+            continue
         sources.append(path)
     return sources
+
+
+def git_changed_paths(repo: Path, revision: str) -> list[Path]:
+    """Return changed source paths from the working tree against revision."""
+    try:
+        tracked = subprocess.check_output(
+            ['git', 'diff', '--name-only', '-z', '--diff-filter=ACMR',
+             revision],
+            cwd=repo, text=True,
+        )
+        untracked = subprocess.check_output(
+            ['git', 'ls-files', '--others', '--exclude-standard', '-z'],
+            cwd=repo, text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f'cannot read git changes against {revision}: {exc}')
+    names = [item for item in tracked.split('\0') if item]
+    names += [item for item in untracked.split('\0') if item]
+    paths = []
+    for name in names:
+        candidate = (repo / name).resolve()
+        if candidate.suffix.lower() in SOURCE_SUFFIXES:
+            paths.append(candidate)
+    return paths
 
 
 def compiler_for(path: Path) -> str:
@@ -215,10 +241,26 @@ def parse_diagnostics(
         match = ERROR_RE.match(line)
         if not match:
             continue
+        raw_file = match.group('file')
+        source = Path(raw_file)
+        if not source.is_absolute():
+            candidates = [repo / raw_file]
+            if path.is_dir():
+                candidates.append(path / raw_file)
+            else:
+                candidates.append(path.parent / raw_file)
+            source = next(
+                (candidate for candidate in candidates if candidate.exists()),
+                path,
+            )
+        if source == path and path.is_dir():
+            # A truncated first line can leave a fragment that does not
+            # resolve to a real source path; don't invent a directory finding.
+            continue
         results.append(finding(
             kind=kind,
             severity=severity,
-            path=path,
+            path=source,
             repo=repo,
             message=match.group('message'),
             line=int(match.group('line')),
@@ -377,7 +419,8 @@ def audit_file(path: Path, repo: Path, checks_requested: list[str],
 
 
 def audit_project(target: Path, repo: Path, checks_requested: list[str],
-                  timeout: int, temp_root: Path
+                  timeout: int, temp_root: Path,
+                  sources: list[Path] | None = None
                   ) -> tuple[list[dict], list[dict], list[str]]:
     """Run a CMake/CTest check only when the target is a CMake project."""
     findings: list[dict] = []
@@ -444,6 +487,37 @@ def audit_project(target: Path, repo: Path, checks_requested: list[str],
             'CMake build failed', evidence=output,
         ))
         return findings, checks, limits
+
+    if 'tidy' in checks_requested:
+        clang_tidy = shutil.which('clang-tidy')
+        if not clang_tidy:
+            add_check(checks, 'tidy', 'tool-missing', '', '',
+                      'clang-tidy is not installed')
+            limits.append('tidy: clang-tidy is not installed')
+        else:
+            tidy_sources = sources if sources is not None else discover_sources(target)
+            tidy_output: list[str] = []
+            tidy_findings: list[dict] = []
+            tidy_failed = False
+            for source in tidy_sources:
+                command = [clang_tidy, '-p', str(build_dir), str(source)]
+                result = run_process(command, max(timeout, 60), target)
+                output = (result.stdout or '') + (result.stderr or '')
+                tidy_output.append(f'$ {shlex.join(command)}\n{output}')
+                if result.returncode != 0:
+                    tidy_failed = True
+                tidy_findings.extend(
+                    parse_diagnostics(output, target, repo, 'clang-tidy', 'warning')
+                )
+            combined = '\n'.join(tidy_output)
+            add_check(
+                checks, 'tidy',
+                'fail' if tidy_findings else ('pass' if not tidy_failed else 'fail'),
+                shlex.join([clang_tidy, '-p', str(build_dir), '<source>']),
+                combined,
+                f'{len(tidy_findings)} clang-tidy diagnostic(s)',
+            )
+            findings.extend(tidy_findings)
 
     test = [ctest, '--test-dir', str(build_dir), '--output-on-failure']
     result = run_process(test, project_timeout, target)
@@ -735,7 +809,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target', help='file or directory below the repository root')
     parser.add_argument('--checks', default=','.join(DEFAULT_CHECKS),
-                        help='comma-separated: compile,warnings,run,asan,ubsan,tsan')
+                        help='comma-separated: compile,warnings,run,asan,ubsan,tsan,tests,tidy')
     parser.add_argument('--std', help='compiler standard; default c++20 or c11')
     parser.add_argument('--timeout', type=int, default=30,
                         help='seconds per compiler/process invocation')
@@ -749,6 +823,8 @@ def main() -> int:
                         help='show only findings not present in the baseline')
     parser.add_argument('--fail-on-new', action='store_true',
                         help='exit 1 when the baseline has new findings')
+    parser.add_argument('--changed-since',
+                        help='audit only source files changed against this git revision')
     parser.add_argument('--max-files', type=int, default=100)
     args = parser.parse_args()
 
@@ -765,11 +841,42 @@ def main() -> int:
         raise SystemExit(f'target must be inside the repository: {repo}')
 
     requested = [item.strip() for item in args.checks.split(',') if item.strip()]
-    unknown = set(requested) - {'compile', 'warnings', 'run', 'asan', 'ubsan', 'tsan', 'tests'}
+    unknown = set(requested) - {
+        'compile', 'warnings', 'run', 'asan', 'ubsan', 'tsan', 'tests', 'tidy',
+    }
     if unknown:
         raise SystemExit(f'unknown checks: {sorted(unknown)}')
 
-    sources = discover_sources(target)
+    changed_paths = None
+    if args.changed_since:
+        changed_paths = set(git_changed_paths(repo, args.changed_since))
+    sources = discover_sources(target, changed_paths)
+    if not sources and changed_paths is not None:
+        report = {
+            'target': relative(target, repo),
+            'repo': '<repo>',
+            'toolchain': 'unknown',
+            'checks_requested': requested,
+            'verdict': 'no-changed-sources',
+            'checks': [{
+                'name': 'changed',
+                'status': 'skipped',
+                'command': '',
+                'reason': 'no changed C/C++ source files in scope',
+                'output': '',
+            }],
+            'findings': [],
+            'limits': [],
+            'changed_since': args.changed_since,
+            'changed_files': [],
+        }
+        if args.format == 'json':
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        elif args.format == 'sarif':
+            print(sarif(report))
+        else:
+            print(markdown(report), end='')
+        return 0
     if not sources:
         raise SystemExit('no C/C++ source files found')
     if len(sources) > args.max_files:
@@ -799,6 +906,7 @@ def main() -> int:
             # translation units would create false link/include findings.
             findings, checks, limits = audit_project(
                 target, repo, requested, args.timeout, temp_root,
+                sources=sources,
             )
             all_findings.extend(findings)
             all_checks.extend(checks)
@@ -815,6 +923,7 @@ def main() -> int:
             if target.is_dir():
                 findings, checks, limits = audit_project(
                     target, repo, requested, args.timeout, temp_root,
+                    sources=sources,
                 )
                 all_findings.extend(findings)
                 all_checks.extend(checks)
@@ -830,6 +939,13 @@ def main() -> int:
         'findings': all_findings,
         'limits': all_limits,
     }
+    if changed_paths is not None:
+        report['changed_since'] = args.changed_since
+        report['changed_files'] = [
+            relative(path, repo)
+            for path in sorted(changed_paths)
+            if path == target or target in path.parents
+        ]
 
     baseline_fingerprints = None
     baseline_path = None

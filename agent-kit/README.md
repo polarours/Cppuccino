@@ -47,6 +47,25 @@ python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
   --format json
 ```
 
+Add `tidy` to the same check list to run project-aware `clang-tidy`; it needs
+`tests` so that CMake can generate `compile_commands.json`:
+
+```bash
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  cpp-mastery-roadmap/02-intermediate/tiny-http-server \
+  --checks tests,tidy --format json
+```
+
+For a CI-only changed-files audit and baseline:
+
+```bash
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  . --checks compile,warnings,tests \
+  --changed-since origin/master \
+  --baseline .cppuccino-baseline.json \
+  --new-only --fail-on-new --format sarif > cppuccino.sarif
+```
+
 For GitHub code scanning, emit SARIF:
 
 ```bash
