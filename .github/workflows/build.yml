@@ -253,10 +253,44 @@ jobs:
       - name: Verify every broken/fixed claim
         run: python3 tools/verify_failure_claims.py
 
+  health:
+    name: agent-kit health
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install the C++ toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ cmake
+
+      - name: Audit a project and emit SARIF
+        # The audit reports evidence, not a score. This project is small
+        # enough to keep the job useful without turning it into a second
+        # full build matrix.
+        run: |
+          python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+            cpp-mastery-roadmap/02-intermediate/tiny-http-server \
+            --checks compile,warnings,asan,ubsan,tests \
+            --format sarif > cppuccino-health.sarif
+
+      - name: Upload SARIF to code scanning
+        if: hashFiles('cppuccino-health.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: cppuccino-health.sarif
+          category: cppuccino-agent-kit
+
   ci:
     name: CI
     # One required check for branch protection instead of every matrix shard.
-    needs: [build, sanitize, races, demos, coverage, tinyshell, atlas]
+    needs: [build, sanitize, races, demos, coverage, tinyshell, atlas, health]
     if: always()
     runs-on: ubuntu-latest
     steps:

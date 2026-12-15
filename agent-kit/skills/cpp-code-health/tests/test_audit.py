@@ -17,6 +17,18 @@ int main() {
     return 0;
 }
 '''
+RACE = '''
+#include <thread>
+#include <iostream>
+int main() {
+    int value = 0;
+    std::thread a([&] { ++value; });
+    std::thread b([&] { ++value; });
+    a.join();
+    b.join();
+    std::cout << value << "\\n";
+}
+'''
 
 
 def run_audit(target: Path, *extra: str) -> dict:
@@ -197,6 +209,33 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(report['baseline']['new'], 0)
             self.assertEqual(report['verdict'], 'known-issues')
             self.assertEqual(report['findings'], [])
+
+    @unittest.skipUnless(shutil.which('g++'), 'g++ is not available')
+    def test_tsan_reports_a_real_race_with_a_line(self):
+        with tempfile.TemporaryDirectory(
+            prefix='.audit-tsan-', dir=REPO / 'agent-kit/skills/cpp-code-health/tests'
+        ) as temporary:
+            source = Path(temporary) / 'race.cpp'
+            source.write_text(RACE, encoding='utf-8')
+            report = json.loads(run_audit_raw(
+                source, '--checks', 'compile,tsan', '--format', 'json',
+            ).stdout)
+            self.assertEqual(report['verdict'], 'issues-found')
+            self.assertTrue(any(
+                finding['kind'] == 'tsan' and finding['line'] is not None
+                for finding in report['findings']
+            ))
+
+    @unittest.skipUnless(shutil.which('g++'), 'g++ is not available')
+    def test_tsan_ignores_textual_mentions_in_program_output(self):
+        # This example prints the words "ThreadSanitizer reports..." on a
+        # successful run. A detector that matches prose would call that a race.
+        target = REPO / 'examples/pitfall-data-race.cpp'
+        report = json.loads(run_audit_raw(
+            target, '--checks', 'compile,tsan', '--format', 'json',
+        ).stdout)
+        self.assertEqual(report['verdict'], 'healthy')
+        self.assertEqual(report['findings'], [])
 
     @unittest.skipUnless(shutil.which('g++'), 'g++ is not available')
     def test_sarif_shape(self):

@@ -151,7 +151,9 @@ python3 .../audit.py path/to/project \
 Fingerprints deliberately exclude line numbers, so adding a comment or moving
 code does not make a known issue look new. ASan/TSan addresses and process IDs
 are normalized. A baseline is still not a proof: it records accepted known
-findings, not safety.
+findings, not safety. It also records the compiler/toolchain identity; a
+toolchain change is a reason to regenerate it, not to silently trust an old
+comparison.
 
 The check statuses are:
 

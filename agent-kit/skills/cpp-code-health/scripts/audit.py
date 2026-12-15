@@ -39,8 +39,9 @@ ERROR_RE = re.compile(
     r'(?P<kind>warning|error): (?P<message>.+)$'
 )
 SANITIZER_RE = re.compile(
-    r'(AddressSanitizer|UndefinedBehaviorSanitizer|ThreadSanitizer|'
-    r'runtime error|SUMMARY:.*Sanitizer)'
+    r'(?m)^(?:==\d+==)?(?:ERROR|WARNING|SUMMARY): '
+    r'(?:AddressSanitizer|ThreadSanitizer|UndefinedBehaviorSanitizer|'
+    r'LeakSanitizer)|^\s*runtime error:'
 )
 
 
@@ -375,7 +376,7 @@ def audit_file(path: Path, repo: Path, checks_requested: list[str],
         flags = {
             'asan': ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'],
             'ubsan': ['-fsanitize=undefined', '-fno-omit-frame-pointer'],
-            'tsan': ['-fsanitize=thread', '-fno-omit-frame-pointer'],
+            'tsan': ['-fsanitize=thread', '-fno-omit-frame-pointer', '-pthread'],
         }[sanitizer]
         command = command_for(path, repo, std) + flags + [
             '-g', '-O1', str(path), '-o', str(executable),
@@ -643,8 +644,9 @@ def load_baseline(path: Path) -> set[str]:
     return fingerprints
 
 
-def make_baseline_document(target: str, findings: list[dict]) -> dict:
-    return {
+def make_baseline_document(target: str, findings: list[dict],
+                           toolchain: dict | None = None) -> dict:
+    document = {
         'version': 1,
         'target': target,
         'findings': [
@@ -658,6 +660,9 @@ def make_baseline_document(target: str, findings: list[dict]) -> dict:
             for item in findings
         ],
     }
+    if toolchain is not None:
+        document['toolchain'] = toolchain
+    return document
 
 
 def verdict_for(findings: list[dict], checks: list[dict],
@@ -988,6 +993,7 @@ def main() -> int:
         baseline_file.parent.mkdir(parents=True, exist_ok=True)
         document = make_baseline_document(
             report['target'], sanitize_value(all_findings, repo),
+            sanitize_value(report['toolchain'], repo),
         )
         baseline_file.write_text(
             json.dumps(document, indent=2, ensure_ascii=False) + '\n',

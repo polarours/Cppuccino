@@ -24,6 +24,12 @@ readers and for stable references.
   relevant changed.
 - CMake project audits now support opt-in `clang-tidy` via the generated
   `compile_commands.json`, with project-local `.clang-tidy` configuration.
+- Sanitizer detection now matches actual `ERROR`/`WARNING`/`runtime error`
+  reports instead of prose that merely mentions a sanitizer; TSan findings
+  now carry a real source line when one is available. A real data-race test
+  guards both behaviors.
+- The build workflow has an `agent-kit health` job that uploads SARIF to
+  GitHub code scanning, and baselines record the compiler/toolchain identity.
 - The docs search now filters result documents to the active interface
   language: English pages show English results, Chinese pages show Chinese
   results, and the visible result count follows the filter.
