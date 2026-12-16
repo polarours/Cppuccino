@@ -48,12 +48,13 @@ python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
 ```
 
 Add `tidy` to the same check list to run project-aware `clang-tidy`; it needs
-`tests` so that CMake can generate `compile_commands.json`:
+CMake to generate `compile_commands.json`, and can run alone or with `tests`.
+The project's `.clang-tidy` is respected; `--tidy-checks` adds globs to it:
 
 ```bash
 python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
   cpp-mastery-roadmap/02-intermediate/tiny-http-server \
-  --checks tests,tidy --format json
+  --checks tidy --tidy-checks='-*,bugprone-*' --format json
 ```
 
 For a CI-only changed-files audit and baseline:

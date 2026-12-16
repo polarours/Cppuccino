@@ -108,6 +108,7 @@ in its temporary directory.
 --new-only
 --fail-on-new
 --changed-since REV
+--tidy-checks CHECK_GLOBS
 ```
 
 `--changed-since` limits source discovery to files changed in the working tree
@@ -123,11 +124,12 @@ link/include findings from compiling each file as an isolated translation
 unit.
 
 `tidy` is opt-in and runs `clang-tidy` against the project's generated
-`compile_commands.json`. It is only available in CMake project mode when
-`tests` is also requested. The project's `.clang-tidy` configuration is
-respected; Clang's default check set is intentionally not narrowed by this
-tool. Treat tidy diagnostics as findings, not proof: use a baseline to keep
-historical diagnostics from hiding a new regression.
+`compile_commands.json`. It can run alone or with `tests`; a CMake configure
+and build are still required. The project's `.clang-tidy` configuration is
+respected. `--tidy-checks` adds globs to that configuration; pass
+`--tidy-checks='-*,bugprone-*'` to replace the configured set instead of
+merely adding to it. Treat tidy diagnostics as findings, not proof: use a
+baseline to keep historical diagnostics from hiding a new regression.
 
 ### Baseline workflow
 

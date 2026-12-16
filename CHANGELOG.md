@@ -24,6 +24,9 @@ readers and for stable references.
   relevant changed.
 - CMake project audits now support opt-in `clang-tidy` via the generated
   `compile_commands.json`, with project-local `.clang-tidy` configuration.
+- `tidy` can run without CTest, and `--tidy-checks` lets a project replace the
+  configured check set (for example `-*,bugprone-*`) instead of accepting all
+  style diagnostics.
 - Sanitizer detection now matches actual `ERROR`/`WARNING`/`runtime error`
   reports instead of prose that merely mentions a sanitizer; TSan findings
   now carry a real source line when one is available. A real data-race test

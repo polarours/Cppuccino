@@ -421,32 +421,43 @@ def audit_file(path: Path, repo: Path, checks_requested: list[str],
 
 def audit_project(target: Path, repo: Path, checks_requested: list[str],
                   timeout: int, temp_root: Path,
-                  sources: list[Path] | None = None
+                  sources: list[Path] | None = None,
+                  tidy_checks: str | None = None
                   ) -> tuple[list[dict], list[dict], list[str]]:
     """Run a CMake/CTest check only when the target is a CMake project."""
     findings: list[dict] = []
     checks: list[dict] = []
     limits: list[str] = []
+    want_tests = 'tests' in checks_requested
+    want_tidy = 'tidy' in checks_requested
 
-    if 'tests' not in checks_requested:
+    if not want_tests and not want_tidy:
         return findings, checks, limits
     if not target.is_dir() or not (target / 'CMakeLists.txt').is_file():
-        add_check(checks, 'tests', 'skipped', '', '',
-                  'not a CMake project; no project-level test command')
+        if want_tests:
+            add_check(checks, 'tests', 'skipped', '', '',
+                      'not a CMake project; no project-level test command')
+        if want_tidy:
+            add_check(checks, 'tidy', 'skipped', '', '',
+                      'not a CMake project; no compile_commands.json')
         return findings, checks, limits
 
     cmake = shutil.which('cmake')
     ctest = shutil.which('ctest')
     if not cmake:
-        add_check(checks, 'tests', 'tool-missing', '', '',
-                  'cmake is not installed')
-        limits.append('tests: cmake is not installed')
+        for name in ('tests', 'tidy'):
+            if name in checks_requested:
+                add_check(checks, name, 'tool-missing', '', '',
+                          'cmake is not installed')
+                limits.append(f'{name}: cmake is not installed')
         return findings, checks, limits
-    if not ctest:
+    if want_tests and not ctest:
         add_check(checks, 'tests', 'tool-missing', '', '',
                   'ctest is not installed')
         limits.append('tests: ctest is not installed')
-        return findings, checks, limits
+        want_tests = False
+        if not want_tidy:
+            return findings, checks, limits
 
     build_dir = temp_root / 'cmake-build'
     configure = [
@@ -501,7 +512,10 @@ def audit_project(target: Path, repo: Path, checks_requested: list[str],
             tidy_findings: list[dict] = []
             tidy_failed = False
             for source in tidy_sources:
-                command = [clang_tidy, '-p', str(build_dir), str(source)]
+                command = [clang_tidy, '-p', str(build_dir)]
+                if tidy_checks:
+                    command.append('-checks=' + tidy_checks)
+                command.append(str(source))
                 result = run_process(command, max(timeout, 60), target)
                 output = (result.stdout or '') + (result.stderr or '')
                 tidy_output.append(f'$ {shlex.join(command)}\n{output}')
@@ -511,46 +525,52 @@ def audit_project(target: Path, repo: Path, checks_requested: list[str],
                     parse_diagnostics(output, target, repo, 'clang-tidy', 'warning')
                 )
             combined = '\n'.join(tidy_output)
+            check_command = [clang_tidy, '-p', str(build_dir)]
+            if tidy_checks:
+                check_command.append('-checks=' + tidy_checks)
+            check_command.append('<source>')
             add_check(
                 checks, 'tidy',
                 'fail' if tidy_findings else ('pass' if not tidy_failed else 'fail'),
-                shlex.join([clang_tidy, '-p', str(build_dir), '<source>']),
+                shlex.join(check_command),
                 combined,
                 f'{len(tidy_findings)} clang-tidy diagnostic(s)',
             )
             findings.extend(tidy_findings)
 
-    test = [ctest, '--test-dir', str(build_dir), '--output-on-failure']
-    result = run_process(test, project_timeout, target)
-    output = (result.stdout or '') + (result.stderr or '')
-    no_tests = (
-        'No tests were found' in output or
-        'No test configuration file found' in output
-    )
-    status = 'skipped' if no_tests else (
-        'pass' if result.returncode == 0 else 'fail'
-    )
-    add_check(
-        checks, 'tests', status, shlex.join(test), output,
-        'no CTest tests discovered' if no_tests else
-        f'ctest returned {result.returncode}',
-    )
-    if no_tests:
-        limits.append('tests: CMake project configured but no CTest tests were found')
-    elif result.returncode != 0:
-        findings.append(finding(
-            'tests', 'error', target, repo,
-            'CTest failed', evidence=output,
-        ))
+    if want_tests:
+        assert ctest is not None
+        test = [ctest, '--test-dir', str(build_dir), '--output-on-failure']
+        result = run_process(test, project_timeout, target)
+        output = (result.stdout or '') + (result.stderr or '')
+        no_tests = (
+            'No tests were found' in output or
+            'No test configuration file found' in output
+        )
+        status = 'skipped' if no_tests else (
+            'pass' if result.returncode == 0 else 'fail'
+        )
+        add_check(
+            checks, 'tests', status, shlex.join(test), output,
+            'no CTest tests discovered' if no_tests else
+            f'ctest returned {result.returncode}',
+        )
+        if no_tests:
+            limits.append('tests: CMake project configured but no CTest tests were found')
+        elif result.returncode != 0:
+            findings.append(finding(
+                'tests', 'error', target, repo,
+                'CTest failed', evidence=output,
+            ))
 
     sanitizer_sets = []
-    if 'asan' in checks_requested or 'ubsan' in checks_requested:
+    if want_tests and ('asan' in checks_requested or 'ubsan' in checks_requested):
         sanitizer_sets.append((
             [name for name in ('asan', 'ubsan') if name in checks_requested],
             ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'],
             'sanitizers',
         ))
-    if 'tsan' in checks_requested:
+    if want_tests and 'tsan' in checks_requested:
         sanitizer_sets.append((
             ['tsan'], ['-fsanitize=thread', '-fno-omit-frame-pointer'],
             'tsan',
@@ -830,6 +850,8 @@ def main() -> int:
                         help='exit 1 when the baseline has new findings')
     parser.add_argument('--changed-since',
                         help='audit only source files changed against this git revision')
+    parser.add_argument('--tidy-checks',
+                        help='clang-tidy check globs, for example bugprone-*,modernize-*')
     parser.add_argument('--max-files', type=int, default=100)
     args = parser.parse_args()
 
@@ -905,13 +927,14 @@ def main() -> int:
     all_limits: list[str] = []
     with tempfile.TemporaryDirectory(prefix='cppuccino-health-') as temporary:
         temp_root = Path(temporary)
-        if is_cmake_project and 'tests' in requested:
+        if is_cmake_project and ('tests' in requested or 'tidy' in requested):
             # A CMake project's own target graph is the authority for include
             # paths and link order. Auditing the same files as isolated
             # translation units would create false link/include findings.
             findings, checks, limits = audit_project(
                 target, repo, requested, args.timeout, temp_root,
                 sources=sources,
+                tidy_checks=args.tidy_checks,
             )
             all_findings.extend(findings)
             all_checks.extend(checks)
@@ -929,6 +952,7 @@ def main() -> int:
                 findings, checks, limits = audit_project(
                     target, repo, requested, args.timeout, temp_root,
                     sources=sources,
+                    tidy_checks=args.tidy_checks,
                 )
                 all_findings.extend(findings)
                 all_checks.extend(checks)
