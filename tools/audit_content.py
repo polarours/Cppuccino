@@ -24,6 +24,7 @@ CORE_WORDS = (
 )
 REVIEWED = {
     'const-correctness-pitfalls.md',
+    'copy-elision-and-prvalue-materialization.md',
     'data-race.md',
     'dangling-lambda-captures.md',
     'dangling-pointer.md',

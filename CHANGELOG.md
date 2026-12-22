@@ -50,6 +50,9 @@ readers and for stable references.
   from ABI/vtable implementation details, corrected slicing and virtual
   destructor claims, and added verified construction/destruction dispatch
   examples.
+- Corrected the copy-elision article (en + zh): distinguished guaranteed
+  prvalue initialization from optional NRVO, removed misleading `std::move`
+  advice, and added verified examples with deleted copy/move operations.
 - Community health files: [Code of Conduct](CODE_OF_CONDUCT.md),
   [Security Policy](SECURITY.md), [Support](SUPPORT.md), `CODEOWNERS`, and
   structured GitHub issue forms for bugs and feature requests.

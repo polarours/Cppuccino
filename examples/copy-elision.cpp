@@ -46,32 +46,35 @@ private:
     std::string name_;
 };
 
-// Named Return Value Optimization (NRVO)
+// Named Return Value Optimization (NRVO) candidate.
+// The compiler may construct result directly in the return object; this is
+// an optional optimization, not a language guarantee.
 Tracked createNamed() {
     Tracked result("named_result");
-    return result;  // NRVO: compiler elides copy/move
+    return result;
 }
 
-// Return Value Optimization (RVO) - unnamed
+// C++17 prvalue return: the result object is initialized directly.
 Tracked createUnnamed() {
-    return Tracked("unnamed_result");  // RVO: compiler elides copy/move
+    return Tracked("unnamed_result");
 }
 
-// Demonstrating mandatory copy elision (C++17)
+// C++17 prvalue return with an explicit temporary-like spelling.
 Tracked createTemporary() {
-    return Tracked("temporary");  // Mandatory elision in C++17
+    return Tracked("temporary");
 }
 
-// Function that takes by value (demonstrates pass-by-value elision)
+// A function parameter is not an NRVO candidate; returning it may move.
 Tracked takeByValue(Tracked input) {
     std::cout << "  Inside function, input: " << input.name() << '\n';
-    return input;  // NRVO applied here
+    return input;
 }
 
-// Demonstrating perfect forwarding with elision
+// This is forwarding, not copy elision: an lvalue is copied and an rvalue is
+// moved when constructing the result.
 template<typename T>
 T createViaForwarding(T&& arg) {
-    return T(std::forward<T>(arg));  // RVO in C++17
+    return T(std::forward<T>(arg));
 }
 
 void demonstrateNRVO() {
@@ -97,7 +100,7 @@ void demonstrateMandatoryElision() {
 }
 
 void demonstratePassByValue() {
-    std::cout << "=== Pass by Value with Elision ===\n";
+    std::cout << "=== Pass by Value ===\n";
     Tracked original("original");
     std::cout << "Before function call: " << original.name() << '\n';
     
@@ -107,7 +110,7 @@ void demonstratePassByValue() {
 }
 
 void demonstrateForwardingElision() {
-    std::cout << "=== Forwarding with Elision ===\n";
+    std::cout << "=== Forwarding (Copy/Move) ===\n";
     
     // With lvalue
     Tracked lval("lvalue_example");

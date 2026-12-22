@@ -1,340 +1,227 @@
 # Copy Elision and prvalue Materialization
 
-## 1. Introduction
+Copy elision is not just "the compiler removed a copy". Since C++17, several
+return and initialization forms are defined in terms of a result object, and
+no copy or move operation is performed at all. Reasoning from a chain of
+temporary objects is therefore misleading for modern code.
 
-In modern C++, copy elision is not only a performance topic.
-From C++17 onward, parts of “elision behavior” are mandated by core language rules.
+This chapter separates three ideas that are often mixed together:
 
-Many incorrect explanations still assume a pre-C++17 model:
+- copy elision: an allowed omission of a copy or move in specified contexts;
+- prvalue materialization: creating an object from a prvalue when an object is
+  actually needed;
+- NRVO: an optional optimization for a named local object.
 
-- create a temporary,
-- then copy/move from it,
-- then maybe optimize the copy away.
+## What copy elision actually means
 
-That mental model is no longer generally accurate.
+A copy or move constructor can have observable side effects. The standard
+therefore does not allow an implementation to remove arbitrary copy/move
+operations. It permits elision only in the cases listed by
+`[class.copy.elision]`, and it separately defines prvalue initialization in
+`[dcl.init]` and temporary materialization in `[conv.rval]`.
 
-This chapter focuses on one practical objective:
+The terms are often used loosely:
 
-> understanding when objects are materially created, where they are created, and why copy/move constructors may never participate.
+- **RVO** is commonly used for returning an unnamed temporary. For a prvalue
+  return in C++17 and later, there may be no copy or move to optimize away.
+- **NRVO** is the optional optimization that constructs a named local object
+  directly in the return object. It is not guaranteed.
 
----
+The useful distinction is not "which compiler optimization happens", but
+"which object is being initialized, and is a copy/move required by the
+language rules".
 
-## 2. Scope and Non-Goals
+## The C++17 prvalue model
 
-### 2.1 Scope
-
-We cover:
-
-1. Copy elision before and after C++17.
-2. prvalue materialization model in C++17+.
-3. Guaranteed vs non-guaranteed elision contexts.
-4. API design consequences.
-5. Pitfalls in benchmarking and debugging assumptions.
-
-### 2.2 Non-Goals
-
-We do not provide an exhaustive historical survey of every wording change.
-The focus is engineering-level correctness and maintainable reasoning.
-
----
-
-## 3. Terminology You Must Keep Precise
-
-### 3.1 Copy Elision
-
-A language rule/permission where a copy or move operation is omitted by constructing directly in target storage.
-
-### 3.2 NRVO and RVO
-
-- **RVO** (Return Value Optimization): returning a temporary from function.
-- **NRVO** (Named Return Value Optimization): returning a named local object.
-
-Historically these were optimization opportunities; in C++17, some cases became guaranteed semantics.
-
-### 3.3 Materialization
-
-A prvalue may represent a pure computation result without immediate object materialization.
-Materialization occurs only when object identity/storage is required.
-
----
-
-## 4. Pre-C++17 vs C++17+ Mental Models
-
-### 4.1 Pre-C++17 (Simplified)
-
-Typical teaching narrative:
-
-1. produce temporary object,
-2. move/copy into destination,
-3. compiler may optimize away.
-
-This encouraged overemphasis on move constructor instrumentation and side effects.
-
-### 4.2 C++17+
-
-In key contexts, no intermediate temporary exists as a separate object.
-The object is initialized directly in the final destination.
-
-This means:
-
-- copy/move constructor can be irrelevant,
-- deleted move/copy constructors may still allow valid code,
-- side-effect counting via constructors can mislead semantics discussion.
-
----
-
-## 5. Guaranteed Elision: Canonical Case
+A prvalue is a value expression, not an object with an address. It can compute
+a value, or it can be used to initialize an object. A temporary object is
+created only when a prvalue must be materialized, for example when it is bound
+to a reference or when an object identity is required. This is the temporary
+materialization conversion `[conv.rval]`.
 
 ```cpp
+#include <iostream>
+
+struct T {
+    T() { std::cout << "T\n"; }
+    T(const T&) = delete;
+    T(T&&) = delete;
+    ~T() { std::cout << "~T\n"; }
+};
+
+int main() {
+    T a = T{};        // directly initializes a; no copy/move
+    const T& b = T{}; // materializes a temporary, lifetime extended to b
+    (void)a;
+    (void)b;
+}
+```
+
+With C++17 or later this compiles even though both copy and move constructors
+are deleted. The output is two `T` constructions followed by two `~T`
+destructions. If a copy or move were required, the program would be ill-formed.
+Binding a prvalue to `const T&` or `T&&` materializes a temporary whose
+lifetime follows the reference rules in `[class.temporary]`; binding does not
+make the prvalue itself an object.
+
+## Guaranteed and optional cases
+
+The clearest guaranteed case is returning a prvalue of the same class type.
+The result object is initialized directly from the operand; there is no
+separate temporary to copy or move.
+
+```cpp
+#include <iostream>
+
 struct Widget {
-    Widget() = default;
+    Widget() { std::cout << "Widget\n"; }
     Widget(const Widget&) = delete;
     Widget(Widget&&) = delete;
+    ~Widget() { std::cout << "~Widget\n"; }
 };
 
 Widget make_widget() {
     return Widget{};
 }
-```
 
-In C++17+, this is valid because no copy/move operation is required in this return form.
-
-The destination object in caller storage is directly initialized.
-
----
-
-## 6. Not Every Return Form Is Equivalent
-
-### 6.1 Returning Prvalue Temporary
-
-```cpp
-T f() {
-    return T{};
+int main() {
+    Widget w = make_widget();
+    (void)w;
 }
 ```
 
-This is the classic guaranteed-elision context in C++17+.
+This is valid C++17 code. In C++14 the same program is rejected because the
+copy/move constructor is required before the optional optimization is
+considered. A compiler may still print exactly one `Widget` construction in
+the C++17 case; the important point is that the language no longer relies on
+the optimization to make the program valid.
 
-### 6.2 Returning Named Local
-
-```cpp
-T g() {
-    T obj;
-    return obj; // NRVO candidate
-}
-```
-
-NRVO is still commonly implemented, but reasoning should distinguish:
-
-- what is guaranteed by language,
-- what is commonly optimized by compilers,
-- what your correctness depends on.
-
-Correctness must not require NRVO success.
-
----
-
-## 7. prvalue Materialization in Detail
-
-### 7.1 prvalue Is Not Always an Object Yet
-
-A prvalue can denote a value computation that has no immediate storage/object identity.
-
-Materialization happens when needed, such as:
-
-- binding to a reference requiring a temporary object,
-- initializing an object with storage,
-- certain member access contexts.
-
-### 7.2 Why This Matters
-
-This model clarifies why “counting constructor calls” is not a robust semantic explanation.
-What matters is object lifetime and storage, not old temporary folklore.
-
----
-
-## 8. Interactions with Deleted Move/Copy
-
-Developers are often surprised by code that compiles without accessible copy/move operations.
-
-### 8.1 Valid Pattern
+Returning a named local is different:
 
 ```cpp
-struct X {
-    X() = default;
-    X(const X&) = delete;
-    X(X&&) = delete;
+struct Named {
+    Named() = default;
+    Named(const Named&) = default;
+    Named(Named&&) = default;
 };
 
-X make_x() {
-    return X{}; // valid (C++17+ guaranteed direct initialization)
+Named make_named() {
+    Named n;
+    return n;  // NRVO candidate; not guaranteed
 }
 ```
 
-### 8.2 Invalid Assumption
+NRVO may construct `n` directly in the return object. If the implementation
+does not elide, the return expression must be movable or copyable. If both
+constructors are deleted, `return n;` is ill-formed; do not depend on an
+optimizer choosing NRVO. This is why "it works on my compiler" is not a
+portable rule for named returns.
 
-Assuming every return path depends on move constructor availability is incorrect in modern language modes.
+## Returning locals and the std::move trap
 
----
-
-## 9. `std::move` in Return Statements
-
-### 9.1 Common Anti-Pattern
-
-```cpp
-T f() {
-    T t;
-    return std::move(t); // often harms NRVO opportunities
-}
-```
-
-Forcing `std::move` can change value category and interfere with copy-elision-friendly forms.
-
-### 9.2 Guideline
-
-Prefer plain `return t;` unless a specific reason requires explicit move semantics.
-
----
-
-## 10. Constructor Side Effects Are Not Semantic Proof
-
-Some code uses constructor counters/logging to “prove” language behavior.
-This is fragile:
-
-- optimization levels differ,
-- debug and release behavior differ,
-- side effects can be reordered or removed under as-if rule constraints.
-
-Use side effects for observability, not as language-law proof.
-
----
-
-## 11. API Design Consequences
-
-### 11.1 Return by Value Is Often the Right Default
-
-With modern elision semantics, returning by value is frequently both clear and efficient.
-
-### 11.2 Do Not Over-Engineer for Manual Moves
-
-Manual move plumbing in return paths can reduce readability and accidentally block optimizations.
-
-### 11.3 Keep Correctness Independent of Optimization Luck
-
-Even where compilers perform NRVO aggressively,
-program correctness should not depend on whether NRVO triggers.
-
----
-
-## 12. Exception Safety and Elision
-
-Direct initialization in destination also affects how we reason about partially constructed objects.
-Exception safety still relies on normal construction/destruction guarantees,
-not on assumptions about hidden temporaries.
-
-Design invariant:
-
-1. constructors establish class invariants,
-2. destructors release owned resources,
-3. value-return APIs remain exception-safe independent of move counting.
-
----
-
-## 13. Benchmarking Pitfalls
-
-### 13.1 Debug Build Misinterpretation
-
-Debug builds may disable or reduce optimizations,
-making constructor traces look unlike production behavior.
-
-### 13.2 Microbenchmark Trap
-
-Benchmarking tiny artificial examples can overfit to specific compiler heuristics.
-Prefer representative workloads and realistic optimization flags.
-
-### 13.3 Tooling Suggestion
-
-Use a combination of:
-
-- optimized builds,
-- compiler explorer style inspection,
-- profiler data on real code paths.
-
----
-
-## 14. Subtle Pitfalls in Teaching and Code Review
-
-1. Saying “compiler optimized away move” where standard mandates direct construction.
-2. Treating NRVO as guaranteed in all cases.
-3. Introducing `std::move` in returns by habit.
-4. Assuming constructor print order is portable evidence.
-
-Correct review language should distinguish mandated semantics from optional optimization.
-
----
-
-## 15. Version Awareness Checklist
-
-Before concluding behavior, verify:
-
-1. Is the project compiled as C++17/C++20/C++23?
-2. Is the code path in guaranteed-elision context?
-3. Are you discussing language semantics or implementation choices?
-4. Is any conclusion based purely on debug logs?
-
-If any answer is uncertain, restate conclusion with explicit constraints.
-
----
-
-## 16. Worked Comparison
+The rule of thumb is simple: return the local object by name and let the
+language perform the implicit move when needed. Explicit `std::move` in a
+return statement is not a performance switch; it changes the expression to an
+xvalue and prevents NRVO, because the operand is no longer a named local
+object.
 
 ```cpp
+#include <iostream>
+#include <utility>
+
 struct T {
-    T();
-    T(const T&);
-    T(T&&);
+    T() { std::cout << "T\n"; }
+    T(const T&) { std::cout << "copy\n"; }
+    T(T&&) { std::cout << "move\n"; }
 };
 
-T a() {
-    return T{}; // guaranteed direct construction context (C++17+)
+T make_prvalue() {
+    return T{};       // guaranteed prvalue result; no copy/move
 }
 
-T b() {
+T make_named() {
     T t;
-    return t;   // NRVO candidate
+    return t;         // NRVO candidate; otherwise implicit move
 }
 
-T c() {
+T force_move() {
     T t;
-    return std::move(t); // explicit xvalue path, can inhibit NRVO
+    return std::move(t); // explicit xvalue; NRVO is not available
+}
+
+int main() {
+    T a = make_prvalue();
+    T b = make_named();
+    T c = force_move();
+    (void)a;
+    (void)b;
+    (void)c;
 }
 ```
 
-Reasoning quality depends on distinguishing these three forms clearly.
+On a typical optimized build, `make_named()` may construct only one `T`
+because NRVO applies; with `-fno-elide-constructors` it may also construct a
+temporary and move from it. `force_move()` requires an accessible move
+constructor and is not a substitute for NRVO. Use `std::move` when you
+actually need to transfer ownership of a named object, not by habit.
 
----
+## Side effects, debugging, and benchmarks
 
-## 17. Engineering Guidelines
+Constructor counters and logs are useful for observing what a particular build
+does, but they are not a proof of the language rule. Results vary with
+optimization level, compiler, and whether optional elision is enabled. A debug
+build may show more copies or moves than a release build; `-fno-elide-constructors`
+can deliberately expose optional NRVO candidates.
 
-1. Prefer clear value-return APIs.
-2. Avoid habitual `std::move` in return statements.
-3. Do not encode correctness assumptions in copy/move side effects.
-4. Document standard version when teaching or reviewing semantics.
-5. Treat NRVO as performance benefit, not correctness requirement.
+To test a guarantee, make the copy and move constructors deleted (or otherwise
+unavailable) and compile the intended form. If it compiles in the target
+language mode, the compiler has no copy/move operation available to call; that
+is stronger evidence than a log count. For performance, measure representative
+workloads with production flags rather than a tiny constructor-print example.
+Do not claim that a copy was "optimized away" when the standard requires
+direct initialization and no copy exists.
 
----
+## API design and exception safety
 
-## 18. Review Checklist for Production Code
+Returning by value is the default for value-semantic APIs: it is clear at the
+call site and does not force an output parameter or a manual heap allocation.
+Do not add `std::move` or a raw pointer merely to avoid a copy that the
+language already does not require. If a function returns a named local and
+relies on NRVO for a type that is not copyable or movable, the API is relying
+on an optional optimization; make the type movable or change the design.
 
-Use this checklist during review:
+Exception safety does not depend on a hidden temporary existing. If a
+constructor throws while initializing the result object, the object is not
+constructed and its subobjects that were already constructed are destroyed
+according to normal rules. A value-returning function should establish its
+invariants through constructors and release resources through destructors
+regardless of whether NRVO or a move occurs. A `noexcept` move constructor is
+still valuable for container reallocation, but it is not what makes the
+C++17 return guarantee work.
 
-- [ ] Return statements use semantically appropriate form.
-- [ ] No unnecessary `std::move` in local return path.
-- [ ] Copy/move deletion does not accidentally block required operations.
-- [ ] Behavior claims are standard-version-qualified.
-- [ ] Performance conclusions are based on realistic builds and data.
+## Review checklist and references
 
----
+- [ ] Is the discussion about a prvalue return, a named local, or a
+      materialized temporary?
+- [ ] Does the code rely on NRVO for correctness rather than performance?
+- [ ] Are `std::move` calls in return statements justified by ownership
+      transfer?
+- [ ] Is the target language mode at least C++17 for guaranteed prvalue
+      initialization?
+- [ ] Are copy/move counts being used only as observations, not as the
+      semantic argument?
+- [ ] Are API correctness and exception safety independent of optional
+      optimization?
+- [ ] Are performance conclusions based on realistic builds and workloads?
+
+References:
+
+- [Copy elision](https://en.cppreference.com/w/cpp/language/copy_elision)
+- [Value categories](https://en.cppreference.com/w/cpp/language/value_category)
+- [Reference initialization](https://en.cppreference.com/w/cpp/language/reference_initialization)
+- [return statement](https://en.cppreference.com/w/cpp/language/return)
+- Standard clauses: `[class.copy.elision]`, `[dcl.init]`, `[conv.rval]`,
+  `[class.temporary]`, `[basic.lval]`
 
 ## Example
 
@@ -342,14 +229,9 @@ A runnable version of this topic:
 
 - [copy-elision.cpp](../../examples/copy-elision.cpp)
 
-## 19. Conclusion
+## Summary
 
-In modern C++, copy elision and prvalue materialization are part of the language model, not merely compiler cleverness.
-
-The practical standard for engineering decisions is:
-
-- reason from object lifetime and storage,
-- separate guaranteed semantics from optional optimization,
-- write APIs whose correctness does not depend on constructor-count folklore.
-
-When this discipline is followed, value semantics remain both expressive and efficient.
+C++17 made prvalue initialization part of the language model rather than an
+optimization detail. Return values directly, keep NRVO optional, avoid
+habitual `std::move` in return statements, and test guarantees with deleted
+copy/move operations instead of constructor-count folklore.

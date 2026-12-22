@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 19 short, 95 without a standard reference
+- 19 short, 94 without a standard reference
 
 ## Inventory
 
@@ -42,7 +42,7 @@ the depth pass.
 | `docs/en/command-pattern.md` | concept | unreviewed | 377 | 19 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/composite-pattern.md` | concept | unreviewed | 305 | 14 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/connection-pool-api.md` | concept | unreviewed | 426 | 1 | 0 | no-std-ref, few-code | P2 |
-| `docs/en/copy-elision-and-prvalue-materialization.md` | concept | unreviewed | 1001 | 6 | 0 | no-std-ref | P0 |
+| `docs/en/copy-elision-and-prvalue-materialization.md` | concept | reviewed | 1135 | 4 | 11 | — | P0 |
 | `docs/en/coroutines-lifetime-and-suspension-points.md` | concept | unreviewed | 1162 | 4 | 0 | no-std-ref | P0 |
 | `docs/en/cpp-memory-model-and-atomics-basics.md` | concept | unreviewed | 1033 | 7 | 0 | no-std-ref | P0 |
 | `docs/en/cpp20-concepts.md` | concept | unreviewed | 370 | 9 | 0 | no-std-ref | P2 |
