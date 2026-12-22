@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en" data-theme="arcade" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Practice Zone — Cppuccino</title>
+  <meta name="description" content="Save your progress through tinyshell and future Cppuccino projects, export a local save archive, and download a completed project.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Cppuccino — bilingual C++ notebook">
+  <meta property="og:title" content="Cppuccino — Practice Zone">
+  <meta property="og:description" content="Save progress, export an archive, and unlock project downloads.">
+  <meta property="og:url" content="https://polarours.github.io/Cppuccino/practice/">
+  <meta property="og:image" content="https://polarours.github.io/Cppuccino/assets/images/cppuccino-social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Cppuccino — Practice Zone">
+  <meta name="twitter:description" content="Save progress, export an archive, and unlock project downloads.">
+  <meta name="twitter:image" content="https://polarours.github.io/Cppuccino/assets/images/cppuccino-social.png">
+  <link rel="stylesheet" href="../assets/arcade.css">
+  <link rel="stylesheet" href="../assets/practice.css">
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="../">CPPUCCINO<span>// PRACTICE</span></a>
+    <nav class="controls" aria-label="Practice zone controls">
+      <button id="themeBtn" type="button" aria-label="Switch visual theme">RETRO</button>
+      <button id="langBtn" type="button" aria-label="Switch language">中文</button>
+      <a href="../arcade/">ARCADE ↗</a>
+      <a href="../lab/">LAB ↗</a>
+      <a href="../">READ MODE ↗</a>
+    </nav>
+  </header>
+
+  <main class="practice-main">
+    <section class="hero practice-hero">
+      <p class="eyebrow" data-i18n="eyebrow">PRACTICE ZONE · SAVE YOUR RUN</p>
+      <h1 data-i18n="title">PRACTICE ZONE</h1>
+      <p class="hero-sub" data-i18n="sub">Work through real projects, tick off each lab, and keep a local save. Finish a project to unlock its source download.</p>
+    </section>
+
+    <section class="practice-hud" aria-label="Progress">
+      <div class="hud-cell">
+        <span class="hud-label" data-i18n="hudProjects">PROJECTS</span>
+        <strong id="hudProjects">0 / 1</strong>
+      </div>
+      <div class="hud-cell">
+        <span class="hud-label" data-i18n="hudExercises">EXERCISES</span>
+        <strong id="hudExercises">0 / 7</strong>
+      </div>
+      <div class="hud-cell">
+        <span class="hud-label" data-i18n="hudArchive">ARCHIVE</span>
+        <strong id="hudArchive">LOCAL</strong>
+      </div>
+      <div class="hud-cell">
+        <span class="hud-label" data-i18n="hudStatus">STATUS</span>
+        <strong id="hudStatus">READY</strong>
+      </div>
+    </section>
+
+    <section class="section-head">
+      <div>
+        <h2 data-i18n="projectsTitle">PROJECT CARTRIDGES</h2>
+        <p data-i18n="projectsHint">Each cartridge is a real project from the Cppuccino shelf. Progress stays in this browser.</p>
+      </div>
+      <a class="practice-repo-link" href="https://github.com/polarours/Cppuccino" target="_blank" rel="noopener">CPPUCCINO ↗</a>
+    </section>
+
+    <section id="projects" class="project-list" aria-live="polite"></section>
+
+    <section class="save-room" aria-labelledby="saveTitle">
+      <div class="save-room-head">
+        <p class="eyebrow">SAVE ROOM</p>
+        <h2 id="saveTitle" data-i18n="saveTitle">SAVE ROOM</h2>
+        <p data-i18n="saveSub">Your progress is saved automatically in this browser. Export a JSON archive to move it to another browser; import it to restore it.</p>
+      </div>
+      <div class="save-actions">
+        <button id="exportBtn" class="practice-btn" type="button" data-i18n="export">EXPORT SAVE ↓</button>
+        <label class="practice-btn practice-file-btn" for="importFile">
+          <span data-i18n="import">IMPORT SAVE ↑</span>
+          <input id="importFile" type="file" accept="application/json,.json" hidden>
+        </label>
+        <button id="resetBtn" class="practice-btn practice-btn--quiet" type="button" data-i18n="reset">RESET</button>
+      </div>
+      <p id="saveStatus" class="save-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <noscript>
+      <p class="practice-note">The practice zone needs JavaScript for local progress and downloads. You can still read the projects on <a href="https://github.com/polarours/tinyshell">GitHub</a>.</p>
+    </noscript>
+  </main>
+
+  <footer>
+    <span data-i18n="footer">Progress is local to this browser. No account, no server, no leaderboard.</span>
+    <a href="../" data-i18n="back">Back to the notebook →</a>
+  </footer>
+
+  <div id="practiceToast" class="practice-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <script src="../assets/practice.js"></script>
+</body>
+</html>

@@ -59,6 +59,10 @@ readers and for stable references.
 - Promoted `tinyshell` as a featured systems project in both READMEs,
   pointed exercise links at its `main` branch, documented its opt-in exercise
   contract in the agent kit, and added its default build to the health CI job.
+- Added a browser-local Practice Zone at `/practice/`: project cartridges,
+  per-lab progress, export/import JSON saves, and a tinyshell source ZIP that
+  unlocks after all seven labs are checked. The project manifest is data-driven
+  so future projects can be added without a new page.
 - Community health files: [Code of Conduct](CODE_OF_CONDUCT.md),
   [Security Policy](SECURITY.md), [Support](SUPPORT.md), `CODEOWNERS`, and
   structured GitHub issue forms for bugs and feature requests.

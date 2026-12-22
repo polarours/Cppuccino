@@ -1,0 +1,438 @@
+.practice-main {
+  width: min(1180px, calc(100% - 2rem));
+}
+
+.practice-hero {
+  max-width: 820px;
+  margin-bottom: 2.4rem;
+}
+
+.practice-hero h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 4.7vw, 3.4rem);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+  text-shadow: 0 0 18px rgba(242, 184, 75, 0.28);
+}
+
+html[data-theme='retro'] .practice-hero h1 {
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.practice-hud {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--line);
+  margin: 0 0 3rem;
+  background: var(--surface);
+}
+
+.practice-hud .hud-cell {
+  min-width: 0;
+}
+
+.project-list {
+  display: grid;
+  gap: 1.2rem;
+  margin-bottom: 3.6rem;
+}
+
+.project-card {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: clamp(1.1rem, 2.4vw, 1.7rem);
+  position: relative;
+}
+
+.project-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.project-card--complete {
+  border-color: var(--signal);
+}
+
+.project-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.8rem 1.4rem;
+}
+
+.project-kicker {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  letter-spacing: 0.12em;
+  color: var(--signal);
+  text-transform: uppercase;
+}
+
+.project-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 2.2vw, 1.45rem);
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.project-status {
+  display: inline-block;
+  padding: 0.22rem 0.55rem;
+  border: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.project-status--ready {
+  color: var(--signal);
+  border-color: color-mix(in srgb, var(--signal) 50%, var(--line));
+}
+
+.project-status--complete {
+  color: var(--bg);
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+.project-summary {
+  max-width: 78ch;
+  margin: 1rem 0 1.1rem;
+  color: var(--muted);
+}
+
+.project-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1.1rem;
+}
+
+.project-tag {
+  padding: 0.18rem 0.5rem;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.project-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1rem;
+  margin: 0 0 1.2rem;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.project-progress .meter {
+  flex: 1 1 220px;
+  min-width: 140px;
+}
+
+.project-progress strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 1.2rem;
+}
+
+.practice-btn,
+.project-actions a,
+.project-actions button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.35rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 160ms ease-out, color 160ms ease-out, transform 160ms ease-out;
+}
+
+.practice-btn:hover,
+.project-actions a:hover,
+.project-actions button:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--bg);
+  transform: translateY(-1px);
+}
+
+.practice-btn--primary {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+}
+
+.practice-btn--primary:hover {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+.practice-btn--quiet {
+  color: var(--muted);
+}
+
+.practice-btn:disabled,
+.project-actions button:disabled {
+  cursor: not-allowed;
+  color: var(--muted);
+  border-style: dashed;
+  opacity: 0.75;
+  transform: none;
+  background: transparent;
+}
+
+.practice-file-btn {
+  cursor: pointer;
+}
+
+.project-readme {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.83rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.exercise-list {
+  list-style: none;
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+
+.exercise {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.9rem;
+  align-items: start;
+  padding: 0.85rem 0.9rem;
+  background: var(--surface);
+}
+
+.exercise-check {
+  appearance: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin: 0.18rem 0 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.exercise-check[aria-pressed='true'] {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--bg);
+}
+
+.exercise-check[aria-pressed='true']::after {
+  content: '✓';
+}
+
+.exercise-body {
+  min-width: 0;
+}
+
+.exercise-title {
+  display: block;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  line-height: 1.65;
+  text-decoration: none;
+}
+
+.exercise-title:hover {
+  color: var(--accent);
+}
+
+.exercise-note {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.exercise-open {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-decoration: none;
+  white-space: nowrap;
+  padding-top: 0.2rem;
+}
+
+.exercise-open:hover {
+  color: var(--signal);
+}
+
+.project-card--planned {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--surface) 82%, var(--bg));
+}
+
+.project-card--planned .project-title {
+  color: var(--muted);
+}
+
+.project-placeholder {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.save-room {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: clamp(1.1rem, 2.6vw, 1.8rem);
+  margin-bottom: 2rem;
+}
+
+.save-room-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.save-room-head p:last-of-type {
+  max-width: 72ch;
+  margin: 0.8rem 0 1.2rem;
+  color: var(--muted);
+}
+
+.save-room-head .eyebrow {
+  margin-bottom: 0.55rem;
+}
+
+.save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.save-status {
+  min-height: 1.5em;
+  margin: 1rem 0 0;
+  color: var(--signal);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.save-status--error {
+  color: var(--danger);
+}
+
+.practice-note {
+  color: var(--muted);
+}
+
+.practice-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.4rem;
+  z-index: 100;
+  transform: translate(-50%, 1rem);
+  max-width: min(92vw, 560px);
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
+}
+
+.practice-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+html[data-theme='retro'] .practice-toast {
+  border-color: var(--ink);
+  box-shadow: 0 6px 20px rgba(36, 27, 19, 0.12);
+}
+
+@media (max-width: 700px) {
+  .practice-hud {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .practice-hud .hud-cell:nth-child(2) {
+    border-right: 0;
+  }
+
+  .practice-hud .hud-cell:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .exercise {
+    grid-template-columns: auto 1fr;
+  }
+
+  .exercise-open {
+    grid-column: 2;
+    padding-top: 0;
+  }
+
+  .project-actions .practice-btn,
+  .project-actions a,
+  .project-actions button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 460px) {
+  .topbar {
+    align-items: flex-start;
+  }
+
+  .controls {
+    justify-content: flex-start;
+  }
+
+  .project-progress {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .project-progress .meter {
+    width: 100%;
+  }
+}

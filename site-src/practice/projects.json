@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "id": "tinyshell",
+      "status": "available",
+      "title": "tinyshell",
+      "title_zh": "tinyshell",
+      "summary": "A small Unix shell for learning process creation, file descriptors, pipes, signals, and job control.",
+      "summary_zh": "一个小型 Unix shell，用来学习进程创建、文件描述符、管道、信号和作业控制。",
+      "repo": "https://github.com/polarours/tinyshell",
+      "readme": "https://github.com/polarours/tinyshell/blob/main/README.md",
+      "readme_zh": "https://github.com/polarours/tinyshell/blob/main/README.zh-CN.md",
+      "exercises_doc": "https://github.com/polarours/tinyshell/blob/main/EXERCISES.md",
+      "exercises_doc_zh": "https://github.com/polarours/tinyshell/blob/main/EXERCISES.zh-CN.md",
+      "download": "../downloads/tinyshell-main.zip",
+      "exercises": [
+        {
+          "id": "01-quote-aware-pipes",
+          "title": "A quoted pipe is data",
+          "title_zh": "引号内的管道是数据",
+          "url": "https://github.com/polarours/tinyshell/blob/main/tests/exercises/01_quote_aware_pipes.cpp",
+          "note": "echo \"a|b\" must stay one command.",
+          "note_zh": "echo \"a|b\" 必须保持为一条命令。"
+        },
+        {
+          "id": "02-backslash-escaping",
+          "title": "Backslash escapes a space",
+          "title_zh": "反斜杠转义空格",
+          "url": "https://github.com/polarours/tinyshell/blob/main/tests/exercises/02_backslash_escaping.cpp",
+          "note": "one\\ two is one argument.",
+          "note_zh": "one\\ two 是一个参数。"
+        },
+        {
+          "id": "03-builtin-redirects",
+          "title": "Builtins honour redirection",
+          "title_zh": "内置命令尊重重定向",
+          "url": "https://github.com/polarours/tinyshell/blob/main/tests/exercises/03_builtin_redirects.cpp",
+          "note": "echo captured > file must write into the file.",
+          "note_zh": "echo captured > file 必须写入文件。"
+        },
+        {
+          "id": "04-pipeline-fd-array",
+          "title": "The fd array is too small",
+          "title_zh": "fd 数组太小",
+          "url": "https://github.com/polarours/tinyshell/blob/main/tests/exercises/04_pipeline_fd_array.cpp",
+          "note": "A real pipeline currently hangs because of an out-of-bounds index.",
+          "note_zh": "真实管道会因为数组越界而挂住。"
+        },
+        {
+          "id": "05-exact-exit-status",
+          "title": "Preserve the exact exit status",
+          "title_zh": "保留精确退出码",
+          "url": "https://github.com/polarours/tinyshell/blob/main/tests/exercises/05_exact_exit_status.cpp",
+          "note": "$? must keep 0–255, not just 0/1.",
+          "note_zh": "$? 必须保留 0–255，而不是只有 0/1。"
+        },
+        {
+          "id": "06-single-quotes-literal",
+          "title": "Single quotes protect variables",
+          "title_zh": "单引号保护变量",
+          "url": "https://github.com/polarours/tinyshell/blob/main/tests/exercises/06_single_quotes_literal.cpp",
+          "note": "'$NAME' stays literal; \"$NAME\" expands.",
+          "note_zh": "'$NAME' 保持字面量；\"$NAME\" 才展开。"
+        },
+        {
+          "id": "07-redirect-failure-aborts",
+          "title": "A failed redirect must abort",
+          "title_zh": "重定向失败必须中止",
+          "url": "https://github.com/polarours/tinyshell/blob/main/tests/exercises/07_redirect_failure_aborts.cpp",
+          "note": "A failed redirect must not silently write to stdout.",
+          "note_zh": "重定向失败时不能悄悄写回 stdout。"
+        }
+      ]
+    },
+    {
+      "id": "next-project",
+      "status": "planned",
+      "title": "Next cartridge",
+      "title_zh": "下一个项目",
+      "summary": "More systems projects will be added here as they are built. The shelf is data-driven: a new project only needs a manifest entry.",
+      "summary_zh": "更多系统项目会在完成后加入这里。这个练习架是数据驱动的：新项目只需要增加一条 manifest 记录。"
+    }
+  ]
+}

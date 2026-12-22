@@ -14,7 +14,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/polarours/Cppuccino?style=flat-square"></a>
 </p>
 
-<p align="center"><a href="https://polarours.github.io/Cppuccino/">Documentation</a> · <a href="https://polarours.github.io/Cppuccino/docs/en/failure-atlas/">Failure Atlas</a> · <a href="https://polarours.github.io/Cppuccino/arcade/">Arcade</a> · <a href="https://polarours.github.io/Cppuccino/arcade/camp/">UB Camp</a> · <a href="https://polarours.github.io/Cppuccino/lab/">Labs</a> · <a href="https://github.com/polarours/Cppuccino/actions">Actions</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://polarours.github.io/Cppuccino/">Documentation</a> · <a href="https://polarours.github.io/Cppuccino/docs/en/failure-atlas/">Failure Atlas</a> · <a href="https://polarours.github.io/Cppuccino/arcade/">Arcade</a> · <a href="https://polarours.github.io/Cppuccino/arcade/camp/">UB Camp</a> · <a href="https://polarours.github.io/Cppuccino/lab/">Labs</a> · <a href="https://polarours.github.io/Cppuccino/practice/">Practice Zone</a> · <a href="https://github.com/polarours/Cppuccino/actions">Actions</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="LICENSE">MIT</a></p>
 
 <p align="center">
   <a href="https://polarours.github.io/Cppuccino/arcade/"><img src="assets/images/arcade-hero-en.png" alt="Cppuccino Arcade: choose a stage, enter the UB Training Camp, or return to Read Mode" width="860"></a>

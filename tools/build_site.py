@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import quote
@@ -263,6 +264,34 @@ def copy_tracked(prefix: str) -> None:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
+
+
+def write_project_download() -> None:
+    """Package the tinyshell submodule for the practice-zone download gate."""
+    source = REPO / 'tinyshell'
+    if not source.is_dir():
+        return
+    try:
+        result = subprocess.run(
+            ['git', '-C', str(source), 'ls-files', '-z'],
+            capture_output=True, text=True, check=True,
+        )
+        files = [name for name in result.stdout.split('\0') if name]
+    except (OSError, subprocess.CalledProcessError):
+        files = []
+    target = SITE / 'downloads' / 'tinyshell-main.zip'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name in sorted(files):
+            path = source / name
+            if not path.is_file() or '.git' in path.parts:
+                continue
+            info = zipfile.ZipInfo(
+                'tinyshell/' + name,
+                date_time=(1980, 1, 1, 0, 0, 0),
+            )
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, path.read_bytes())
 
 
 def first_heading(path: Path) -> str:
@@ -772,6 +801,7 @@ def build_config() -> dict:
             {'UB Camp': SITE_URL + 'arcade/camp/'},
             {'Proof Gate': SITE_URL + 'arcade/camp/prove/'},
             {'Interactive Labs': SITE_URL + 'lab/'},
+            {'Practice': SITE_URL + 'practice/'},
         ]},
         {'Glossary': 'docs/i18n/terminology.md'},
         {'Library': [
@@ -931,6 +961,7 @@ def main() -> int:
     copy_tracked('cpp-mastery-roadmap')
     copy_tracked('tinyshell')
     copy_tracked('library')
+    write_project_download()
 
     write(SITE / 'en' / 'examples' / 'index.md', examples_page('en'))
     write(SITE / 'en' / 'projects' / 'index.md', projects_page('en'))

@@ -7,7 +7,7 @@
 
 <p class="eyebrow">One C++ idea, in two languages, with runnable proof.</p>
 
-<p class="lang-switch"><a href="arcade/"><strong>▶ ENTER THE ARCADE</strong></a> · <a href="lab/"><strong>INTERACTIVE LABS</strong></a> · <a href="https://github.com/polarours/Cppuccino">GitHub</a></p>
+<p class="lang-switch"><a href="arcade/"><strong>▶ ENTER THE ARCADE</strong></a> · <a href="lab/"><strong>INTERACTIVE LABS</strong></a> · <a href="practice/"><strong>PRACTICE ZONE</strong></a> · <a href="https://github.com/polarours/Cppuccino">GitHub</a></p>
 
 </div>
 
