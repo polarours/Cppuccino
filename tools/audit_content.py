@@ -35,6 +35,7 @@ REVIEWED = {
     'returning-reference-to-local-object.md',
     'rvalue-references.md',
     'undefined-behavior.md',
+    'understanding-the-cpp-object-model.md',
 }
 REFERENCE_RE = re.compile(
     r'cppreference|eel\.is|wg21|'

@@ -46,6 +46,10 @@ readers and for stable references.
   used projects and what each one teaches. The root README now carries an
   accuracy note and surfaces only the technical shelf; the full collection
   is linked from both READMEs and the documentation site.
+- Deepened the object-model article (en + zh): separated standard guarantees
+  from ABI/vtable implementation details, corrected slicing and virtual
+  destructor claims, and added verified construction/destruction dispatch
+  examples.
 - Community health files: [Code of Conduct](CODE_OF_CONDUCT.md),
   [Security Policy](SECURITY.md), [Support](SUPPORT.md), `CODEOWNERS`, and
   structured GitHub issue forms for bugs and feature requests.

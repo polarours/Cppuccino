@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 20 short, 96 without a standard reference
+- 19 short, 95 without a standard reference
 
 ## Inventory
 
@@ -95,7 +95,7 @@ the depth pass.
 | `docs/en/type-object-pattern.md` | concept | unreviewed | 329 | 2 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/undefined-behavior.md` | concept | reviewed | 1640 | 6 | 14 | — | P0 |
 | `docs/en/understanding-forwarding-references-and-perfect-forwarding.md` | concept | unreviewed | 1113 | 10 | 0 | no-std-ref | P0 |
-| `docs/en/understanding-the-cpp-object-model.md` | concept | unreviewed | 207 | 13 | 0 | short, no-std-ref | P0 |
+| `docs/en/understanding-the-cpp-object-model.md` | concept | reviewed | 1186 | 6 | 21 | — | P0 |
 | `docs/en/understanding-the-semantics-of-std::move.md` | concept | unreviewed | 626 | 4 | 0 | no-std-ref | P0 |
 | `docs/en/unit-of-work-pattern.md` | concept | unreviewed | 235 | 4 | 0 | short, no-std-ref, catalog | P1 |
 | `docs/en/virtual-dispatch-and-object-model.md` | concept | unreviewed | 1087 | 10 | 0 | no-std-ref | P0 |

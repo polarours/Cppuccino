@@ -1,237 +1,205 @@
 # 深入理解 C++ 对象模型
 
-## C++ 对象模型基础
+C++ 对象模型规定的是：一个对象在表示、存储期、生命周期、动态类型以及可执行操作方面必须满足哪些规则。它是一套语言层面的约定，而不是一张可以跨平台照搬的字节布局图。标准并不要求某个特定的 vtable 布局、某个固定的 vptr 偏移，也不要求成员按某种顺序排列。这些细节属于 ABI。
 
-C++ 对象模型决定了对象在内存中的布局、虚函数如何调用、以及多态如何工作。理解这些底层机制对于编写高效、正确的代码至关重要。
+## 标准到底保证了什么
 
-## 对象内存布局
+对象占据一段存储区域，具有大小、对齐、存储期和生命周期。标准规定生命周期从何时开始、在何时结束、生命周期内哪些操作合法，以及哪些操作会导致未定义行为。标准还定义了类型何时满足 standard-layout 或 trivially copyable，这决定了可移植底层代码能够假设的边界。
 
-### 简单类
+对于多态类型，标准定义了虚函数分派，以及构造和析构期间的规则。标准并不要求编译器必须使用 vtable，尽管大多数 C++ ABI 都这样做。因此可以记住一个原则：
+
+> 学习可以观察到的行为和生命周期规则。把 vtable、对象布局图当作实现说明，而不是可移植代码的依据。
+
+相关条款包括 `[basic.types]`、`[basic.compound]`、`[class.virtual]`、`[class.dtor]`、`[class.cdtor]`、`[class.copy.ctor]` 和 `[expr.delete]`。
+
+## 大小、对齐与布局
+
+`sizeof(T)` 是类型 `T` 的对象占用的字节数；`alignof(T)` 是该类型对象所需的对齐。实现可以在成员之间以及对象末尾插入填充，因此源码中的成员列表不是一种线格式（wire format）。
 
 ```cpp
-class Point {
+#include <iostream>
+
+struct Point {
     int x;
     int y;
 };
-// sizeof(Point) == 8（通常）
-// 内存布局：[x][y]
+
+int main() {
+    std::cout << sizeof(Point) << ' ' << alignof(Point) << '\n';
+}
 ```
 
-### 带虚函数的类
+在本文使用的 x86-64 GCC 工具链上，这段程序输出 `8 4`。不要把该输出写进协议：不同的 ABI、编译器或 `int` 宽度都可能得到不同结果。`static_assert` 只应断言标准确实保证的性质；`offsetof` 只应用于 standard-layout 类型。如果字节需要跨进程或跨语言传递，应定义固定宽度的 schema，而不是直接拷贝对象表示。
+
+## 动态分派与 vtable 模型
+
+虚函数根据对象的动态类型选择实现，而不只取决于表达式的静态类型。下面的例子同时提供了虚析构函数和虚查询函数，因此通过基类指针删除对象是合法的。
 
 ```cpp
+#include <iostream>
+
 class Shape {
-    int id;
 public:
-    virtual double area() const;
-    virtual void draw() const;
+    virtual ~Shape() = default;
+    virtual double area() const { return 0.0; }
+    virtual const char* name() const { return "Shape"; }
 };
-// 内存布局：[vptr][id]
-// vptr 指向虚函数表（vtable）
-```
 
-### 单继承
-
-```cpp
 class Circle : public Shape {
-    double radius;
-};
-// 内存布局：[vptr][id][radius]
-// vptr 指向 Circle 的 vtable
-```
-
-### 多继承
-
-```cpp
-class Drawable {
 public:
-    virtual void draw() const;
+    explicit Circle(double radius) : radius_(radius) {}
+
+    double area() const override {
+        return 3.14159 * radius_ * radius_;
+    }
+
+    const char* name() const override { return "Circle"; }
+
+private:
+    double radius_;
 };
 
-class Circle : public Shape, public Drawable {
-    double radius;
-};
-// 内存布局：[vptr1][id][vptr2][radius]
-// 每个基类有自己的 vptr
+int main() {
+    Shape* shape = new Circle(2.0);
+    std::cout << shape->name() << ' ' << shape->area() << '\n';
+    delete shape;  // safe: Shape has a virtual destructor
+}
 ```
 
-## 虚函数表（vtable）
-
-### 工作原理
-
-```
-Shape 的 vtable:
-┌─────────────────────────────┐
-│ &Shape::area                │
-│ &Shape::draw                │
-│ &Shape::~Shape              │
-└─────────────────────────────┘
-
-Circle 的 vtable:
-┌─────────────────────────────┐
-│ &Circle::area               │
-│ &Circle::draw               │
-│ &Circle::~Circle            │
-└─────────────────────────────┘
-```
-
-### 虚函数调用过程
-
-```cpp
-Shape* shape = new Circle(5.0);
-shape->area();  // 间接调用
-
-// 编译器生成的代码大致如下：
-// 1. 通过 vptr 找到 vtable
-// 2. 在 vtable 中查找 area 函数指针
-// 3. 调用该函数指针
-```
-
-## 虚函数分发
-
-### 动态绑定
-
-```cpp
-class Base {
-public:
-    virtual void foo() { std::cout << "Base::foo\n"; }
-};
-
-class Derived : public Base {
-public:
-    void foo() override { std::cout << "Derived::foo\n"; }
-};
-
-Base* ptr = new Derived();
-ptr->foo();  // 输出：Derived::foo（动态绑定）
-```
-
-### 静态绑定
-
-```cpp
-Base obj;
-obj.foo();  // 输出：Base::foo（静态绑定，编译时确定）
-```
-
-### final 关键字
-
-阻止进一步覆盖：
-
-```cpp
-class Final : public Derived {
-public:
-    void foo() final { std::cout << "Final::foo\n"; }
-};
-
-// class MoreFinal : public Final {
-//     void foo() override;  // 错误：foo 是 final
-// };
-```
+调用 `shape->name()` 时使用的是动态类型 `Circle`，因此输出 `Circle`。一种常见的 ABI 实现是在每个多态对象中放置 vtable 指针，再从 vtable 中加载函数指针。这是阅读汇编时有用的心智模型，但标准并未强制要求。多重继承还可能在派生类指针转换为基类指针时调整地址；不要假设每个基类子对象都与完整对象拥有相同地址。
 
 ## 对象切片
 
-### 问题
-
-当派生类对象被赋值给基类对象时，派生类部分会被"切掉"：
+把派生类对象拷贝为基类对象时，只会保留基类子对象。派生类新增的数据成员和派生类型都会丢失，这被称为对象切片（object slicing）。
 
 ```cpp
-class Shape {
-public:
-    virtual double area() const { return 0; }
+#include <iostream>
+#include <memory>
+#include <vector>
+
+struct Animal {
+    virtual ~Animal() = default;
+    virtual const char* sound() const { return "..."; }
 };
 
-class Circle : public Shape {
-    double radius;
-public:
-    Circle(double r) : radius(r) {}
-    double area() const override { return 3.14159 * radius * radius; }
+struct Dog : Animal {
+    const char* sound() const override { return "woof"; }
 };
 
-Circle c(5.0);
-Shape s = c;  // 对象切片！Circle 部分丢失
-s.area();     // 调用 Shape::area，返回 0
+int main() {
+    Dog dog;
+    Animal sliced = dog;              // slices: the Dog part is lost
+    std::vector<Animal> values;
+    values.push_back(dog);            // slices again
+    std::vector<std::unique_ptr<Animal>> objects;
+    objects.push_back(std::make_unique<Dog>());
+
+    std::cout << sliced.sound() << ' '
+              << values[0].sound() << ' '
+              << objects[0]->sound() << '\n';
+}
 ```
 
-### 避免切片
+`Animal sliced = dog;` 调用的是构造结果为 `Animal` 的拷贝构造函数，`Dog` 子对象根本不会被保存。因此对 `sliced` 调用 `sound()` 只能得到基类行为。`std::vector<Animal>` 存在同样的问题，因为它的元素本身就是 `Animal` 对象。需要多态时，应存储 `std::unique_ptr<Animal>` 或 `Animal&`。
 
-使用指针或引用保持多态性：
+如果 `Animal::sound()` 是纯虚函数，`Animal` 就是抽象类，`Animal sliced = dog;` 会直接编译失败。这是有用的编译期保护，但并不能让按值多态变得可行；设计仍然需要间接所有权或引用。另外，不能创建“引用向量”；只有在被引用对象确定比向量活得更久时，才可以使用 `std::reference_wrapper`。
 
-```cpp
-Circle c(5.0);
-Shape& ref = c;      // OK：多态性保持
-Shape* ptr = &c;     // OK：多态性保持
-// Shape s = c;      // BAD：对象切片
-```
+这些例子的可运行版本见
+[virtual-dispatch-and-slicing.cpp](../../examples/virtual-dispatch-and-slicing.cpp)。
 
-## 虚析构函数
+## 生命周期、删除与虚析构函数
 
-### 为什么需要
+只有当基类具有虚析构函数（或者选中的释放函数满足相应条件）时，通过基类指针删除派生类对象才是有定义的。没有虚析构函数时，`[expr.delete]` 规定行为未定义；即使某个编译器碰巧调用了派生类析构函数，也不能依赖它。
 
 ```cpp
-class Base {
-public:
-    ~Base() { std::cout << "Base destroyed\n"; }
+#include <iostream>
+
+struct Base {
+    virtual ~Base() = default;
 };
 
-class Derived : public Base {
-    int* data;
-public:
-    Derived() : data(new int[100]) {}
-    ~Derived() { delete[] data; std::cout << "Derived destroyed\n"; }
-};
-
-Base* ptr = new Derived();
-delete ptr;  // 只调用 ~Base()，Derived 的 data 泄漏！
-```
-
-### 解决方案
-
-```cpp
-class Base {
-public:
-    virtual ~Base() { std::cout << "Base destroyed\n"; }
-};
-
-delete ptr;  // 现在正确调用 ~Derived() 然后 ~Base()
-```
-
-## 性能考虑
-
-### 虚函数开销
-
-- 每个对象需要 vptr（通常 8 字节）
-- 每次虚函数调用需要额外的间接寻址
-- 无法内联虚函数调用
-
-### 替代方案
-
-```cpp
-// CRTP（编译时多态）
-template <typename Derived>
-class Base {
-public:
-    void interface() {
-        static_cast<Derived*>(this)->implementation();
+struct Derived : Base {
+    ~Derived() override {
+        std::cout << "Derived destroyed\n";
     }
 };
 
-// std::variant（值语义多态）
-struct Square {};
-struct Rectangle {};
-struct Triangle {};
-std::variant<Square, Rectangle, Triangle> shape;
+int main() {
+    Base* object = new Derived;
+    delete object;
+}
 ```
 
-## 示例
+下面是错误版本；不要把它当作可复现实验来运行，因为它的结果没有定义。
 
-这个主题的可运行版本：
+```cpp
+struct BadBase {
+    ~BadBase() = default;
+};
 
-- [virtual-dispatch-and-slicing.cpp](../../examples/virtual-dispatch-and-slicing.cpp)
+struct BadDerived : BadBase {
+    int* data = new int[8];
+    ~BadDerived() { delete[] data; }
+};
+
+void bad_delete() {
+    BadBase* object = new BadDerived;
+    delete object;  // undefined behavior: BadBase has no virtual destructor
+}
+```
+
+### 构造和析构期间的虚函数调用
+
+在构造和析构期间，虚函数调用分派到“当前正在执行构造或析构的那个类”，而不是更派生的类。这是 `[class.cdtor]` 的规则，也解释了为什么基类构造函数不能通过虚函数观察派生类状态。
+
+```cpp
+#include <iostream>
+
+struct Base {
+    Base() { who(); }
+    virtual ~Base() { who(); }
+    virtual void who() const { std::cout << "Base\n"; }
+};
+
+struct Derived : Base {
+    Derived() { who(); }
+    void who() const override { std::cout << "Derived\n"; }
+};
+
+int main() {
+    Derived object;
+}
+```
+
+输出依次是 `Base`、`Derived`、`Base`。基类构造函数在派生类成员存在之前运行；基类析构函数在派生类析构函数完成之后运行。因此，不要通过在构造函数或析构函数中调用虚函数来定制派生类的初始化或清理行为。
+
+## 性能与 ABI 边界
+
+只有当编译器无法消除虚函数调用时，虚分派才会产生开销。当动态类型已知、函数是 `final`，或者使用全程序优化时，编译器可能进行去虚化（devirtualization），甚至内联调用。不要笼统地说“虚函数永远无法内联”。在为了性能改变设计之前，先测量真实的热点循环。
+
+不同替代方案的约定也不同。CRTP 在编译期解析调用，没有运行时分派，但它不是运行时的多态接口。`std::variant` 保存一个封闭集合中的值，使用值语义，但增加新分支会改变类型，并可能要求更新所有访问者。当实现集合是开放的，或者调用方只持有基类指针时，虚接口仍然合适。
+
+在 ABI 边界上，不要直接序列化对象原始字节，不要假设 vptr 存在，也不要通过 C 头文件暴露 C++ 类布局。应使用固定宽度字段的稳定 schema、明确的错误模型和所有权约定。`std::is_standard_layout` 和 `std::is_trivially_copyable` 可以保护某些特定的底层操作，但它们不能把任意 C++ 对象变成稳定的线格式。
+
+## 检查清单与参考资料
+
+- [ ] 代码是否依赖 vptr、vtable 布局或某个特定成员偏移？
+- [ ] 多态基类是否通过指针或 `unique_ptr` 销毁，并且具有虚析构函数？
+- [ ] 是否把派生类对象按值存进了基类容器？
+- [ ] 构造函数或析构函数是否调用虚函数并期望派生类行为？
+- [ ] 是否在 ABI 边界上直接拷贝或序列化对象原始内存？
+- [ ] 关于虚调用性能的结论是否来自实测，而不是假设？
+
+参考资料：
+
+- [C++ object model](https://en.cppreference.com/w/cpp/language/object)
+- [Virtual functions](https://en.cppreference.com/w/cpp/language/virtual)
+- [Copy constructors and object slicing](https://en.cppreference.com/w/cpp/language/copy_constructor)
+- [Destructors](https://en.cppreference.com/w/cpp/language/destructor)
+- [delete-expression](https://en.cppreference.com/w/cpp/language/delete)
+- 标准条款：`[basic.types]`、`[basic.compound]`、`[class.virtual]`、
+  `[class.dtor]`、`[class.cdtor]`、`[class.copy.ctor]`、`[expr.delete]`
 
 ## 总结
 
-- 虚函数通过 vtable 实现动态绑定
-- 对象包含 vptr 指向其类的 vtable
-- 对象切片发生在值赋值时，丢失派生类部分
-- 虚析构函数是正确清理派生类资源的必要条件
-- 理解对象模型有助于做出更好的设计决策
+对象模型是一套关于大小、对齐、生命周期、动态类型和合法操作的约定。Vtable 是一种常见的实现技术，而不是语言保证。多态所有权应保持间接，多态基类应提供虚析构函数，避免对象切片，也不要将对象的字节表示当作可移植格式。
