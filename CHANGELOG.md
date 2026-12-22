@@ -53,6 +53,9 @@ readers and for stable references.
 - Corrected the copy-elision article (en + zh): distinguished guaranteed
   prvalue initialization from optional NRVO, removed misleading `std::move`
   advice, and added verified examples with deleted copy/move operations.
+- Rewrote the coroutine lifetime article (en + zh): separated the C++20
+  coroutine state contract from borrow/view lifetime, corrected the lambda
+  capture hazard, and added ASan-verified examples.
 - Community health files: [Code of Conduct](CODE_OF_CONDUCT.md),
   [Security Policy](SECURITY.md), [Support](SUPPORT.md), `CODEOWNERS`, and
   structured GitHub issue forms for bugs and feature requests.
