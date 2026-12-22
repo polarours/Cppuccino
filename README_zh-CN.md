@@ -502,10 +502,11 @@ tools/run_all_checks.sh --full   # 外加全部项目构建
 
 </details>
 
-### 其他
+### 特色系统项目
 
-- [tinyshell](tinyshell)：
-  支持作业控制、信号处理和变量展开的 Unix shell
+- [tinyshell](tinyshell)：一个用于学习进程创建、文件描述符重定向、管道、信号处理和基础作业控制的小型 Unix shell。
+  它包含 41 个单元测试、脚本化端到端测试，以及 7 个“故意失败”的实验。
+  开始前请阅读[项目说明](tinyshell/README.md)和[练习说明](tinyshell/EXERCISES.md)。
 
 ## 如何使用这个仓库
 

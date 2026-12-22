@@ -47,6 +47,20 @@ python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
   --format json
 ```
 
+### Auditing tinyshell
+
+`tinyshell` is a real systems project in this repository's submodule. Its
+default tests are green; the seven exercises are opt-in and intentionally
+fail, so do not enable `-DTINYSHELL_BUILD_EXERCISES=ON` for a normal audit:
+
+```bash
+python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+  tinyshell --checks tests,asan,ubsan --format json
+```
+
+The audit builds in a temporary directory and reports a check matrix and
+verdict; it does not edit the shell or "fix" the deliberate exercise bugs.
+
 Add `tidy` to the same check list to run project-aware `clang-tidy`; it needs
 CMake to generate `compile_commands.json`, and can run alone or with `tests`.
 The project's `.clang-tidy` is respected; `--tidy-checks` adds globs to it:

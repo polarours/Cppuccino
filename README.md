@@ -514,10 +514,13 @@ tools/run_all_checks.sh --full   # and every project build
 
 </details>
 
-### Other
+### Featured systems project
 
-- [tinyshell](tinyshell):
-  Unix shell with job control, signal handling, and variable expansion
+- [tinyshell](tinyshell): a small Unix shell for learning process creation,
+  file-descriptor redirection, pipelines, signal handling, and basic job
+  control. It includes 41 unit tests, scripted end-to-end tests, and seven
+  deliberately failing exercises. Read the [project README](tinyshell/README.md)
+  and the [exercises](tinyshell/EXERCISES.md) before running it.
 
 ## How To Use This Repo
 

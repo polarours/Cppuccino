@@ -56,6 +56,9 @@ readers and for stable references.
 - Rewrote the coroutine lifetime article (en + zh): separated the C++20
   coroutine state contract from borrow/view lifetime, corrected the lambda
   capture hazard, and added ASan-verified examples.
+- Promoted `tinyshell` as a featured systems project in both READMEs,
+  pointed exercise links at its `main` branch, documented its opt-in exercise
+  contract in the agent kit, and added its default build to the health CI job.
 - Community health files: [Code of Conduct](CODE_OF_CONDUCT.md),
   [Security Policy](SECURITY.md), [Support](SUPPORT.md), `CODEOWNERS`, and
   structured GitHub issue forms for bugs and feature requests.

@@ -123,6 +123,12 @@ CTest, and runs a separate ASan/UBSan or TSan project build. This avoids false
 link/include findings from compiling each file as an isolated translation
 unit.
 
+`tinyshell` is a useful project example: its default build is tested with
+`--checks tests,asan,ubsan`, but its exercise tests are opt-in and
+intentionally failing. Do not enable `-DTINYSHELL_BUILD_EXERCISES=ON` for a
+normal health audit, and do not treat those deliberate failures as defects to
+fix automatically.
+
 `tidy` is opt-in and runs `clang-tidy` against the project's generated
 `compile_commands.json`. It can run alone or with `tests`; a CMake configure
 and build are still required. The project's `.clang-tidy` configuration is

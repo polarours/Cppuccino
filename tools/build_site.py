@@ -727,7 +727,7 @@ def build_quests() -> dict:
     if exercises.is_dir():
         for path in sorted(exercises.glob('*.cpp')):
             name = path.name
-            url = (f'https://github.com/polarours/tinyshell/blob/v1/'
+            url = (f'https://github.com/polarours/tinyshell/blob/main/'
                    f'tests/exercises/{quote(name)}')
             quests.append(quest('challenge', 'en',
                                 path.stem.replace('_', ' ').replace('-', ' '),

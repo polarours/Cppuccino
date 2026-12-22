@@ -264,6 +264,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
 
       - name: Install the C++ toolchain
         run: |
@@ -279,6 +281,16 @@ jobs:
             cpp-mastery-roadmap/02-intermediate/tiny-http-server \
             --checks compile,warnings,asan,ubsan,tests \
             --format sarif > cppuccino-health.sarif
+
+      - name: Audit tinyshell default build
+        # Exercise tests are opt-in and deliberately failing; the default
+        # build is the project's normal healthy baseline.
+        run: |
+          set -euo pipefail
+          python3 agent-kit/skills/cpp-code-health/scripts/audit.py \
+            tinyshell --checks tests,asan,ubsan --format json \
+            > tinyshell-health.json
+          python3 -c "import json; d=json.load(open('tinyshell-health.json')); assert d['verdict'] == 'healthy', d['verdict']"
 
       - name: Upload SARIF to code scanning
         if: hashFiles('cppuccino-health.sarif') != ''
