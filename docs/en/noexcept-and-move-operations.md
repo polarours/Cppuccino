@@ -1,133 +1,33 @@
 # `noexcept` and Move Operations
 
-## 1. Introduction
+`noexcept` is not a performance hint attached to a function name. It is part
+of the function's interface contract: if an exception tries to leave a
+`noexcept` function, the program calls `std::terminate`. That contract is also
+visible to type traits and generic algorithms, so it changes which operations
+a container or wrapper is allowed to select.
 
-`noexcept` in C++ is not merely documentation.
-It is an executable contract that affects:
+## What `noexcept` promises
 
-1. what optimizations generic code can safely apply,
-2. which strategy standard containers choose,
-3. whether exception-safety guarantees can be preserved.
+A `noexcept` function has a non-throwing exception specification. If an
+exception exits through its boundary, `std::terminate` is invoked; the caller
+does not get a chance to catch it. This is defined by `[except.spec]`.
 
-For move operations, this becomes especially important.
-A type with potentially throwing move often causes containers to prefer copy during reallocation,
-which can change both complexity constants and behavior expectations.
-
-This chapter focuses on one engineering objective:
-
-> understanding when and why move operations should be marked `noexcept`, and how to do so without lying to the type system.
-
----
-
-## 2. Scope and Non-Goals
-
-### 2.1 Scope
-
-We cover:
-
-- language semantics of `noexcept`,
-- interaction with move constructor/assignment,
-- container strategy selection (`move-if-noexcept` style behavior),
-- conditional `noexcept` patterns,
-- code review and API design guidelines.
-
-### 2.2 Non-Goals
-
-We do not attempt to benchmark all STL implementations.
-The objective is semantic correctness and portable reasoning.
-
----
-
-## 3. What `noexcept` Means Semantically
-
-### 3.1 Contract Meaning
-
-A function declared `noexcept` promises that exception propagation will not leave the function.
-If an exception escapes, program calls `std::terminate`.
-
-Therefore, `noexcept` is stronger than a comment.
-It changes both program behavior and optimizer assumptions.
-
-### 3.2 `noexcept` as Type Property in Generic Contexts
-
-`noexcept` participates in compile-time reasoning:
+The operator `noexcept(expr)` asks a compile-time question: is evaluating
+`expr` known not to throw? It is different from declaring a function
+`noexcept`:
 
 ```cpp
-static_assert(noexcept(std::declval<int&>() = 1));
+static_assert(noexcept(1 + 1));
 ```
 
-Templates can branch on `std::is_nothrow_move_constructible_v<T>` and related traits.
-
----
-
-## 4. Why Move + `noexcept` Matters to Containers
-
-Consider `std::vector` growth:
-
-1. allocate new storage,
-2. transfer old elements,
-3. deallocate old storage.
-
-To keep strong exception guarantee, element transfer must not leave container corrupted.
-If move may throw, many implementations choose copy when copy is safer.
-
-Hence:
-
-- nothrow move often enables preferred relocation path,
-- potentially throwing move can trigger fallback behavior.
-
----
-
-## 5. Minimal Example and Consequence
+The specification can be conditional. A template can mirror the capabilities
+of its members:
 
 ```cpp
-class Node {
-public:
-    Node() = default;
-    Node(Node&&) noexcept = default;
-    Node& operator=(Node&&) noexcept = default;
+#include <type_traits>
 
-    Node(const Node&) = default;
-    Node& operator=(const Node&) = default;
-};
-```
-
-This declaration informs generic code that moving `Node` is non-throwing.
-Container internals can safely prefer move in many transfer scenarios.
-
----
-
-## 6. When You Must Not Mark Move `noexcept`
-
-Declaring `noexcept` without proof is a contract violation risk.
-
-If a subobject move can throw, unconditional `noexcept` can make failure terminate program unexpectedly.
-
-Example risk pattern:
-
-```cpp
-class Risky {
-public:
-    Risky(Risky&&) noexcept { // dangerous if members may throw
-        // ... moving subobjects that may throw
-    }
-};
-```
-
-Engineering rule:
-
-> mark nothrow only when transitive move path is demonstrably non-throwing.
-
----
-
-## 7. Conditional `noexcept`: Preferred Pattern
-
-For composed types, use conditional specification:
-
-```cpp
 template <class Member>
-class Wrapper {
-public:
+struct Wrapper {
     Wrapper() = default;
 
     Wrapper(Wrapper&&)
@@ -136,233 +36,168 @@ public:
     Wrapper& operator=(Wrapper&&)
         noexcept(std::is_nothrow_move_assignable_v<Member>) = default;
 
-private:
-    Member m_;
+    Member value{};
 };
+
+static_assert(std::is_nothrow_move_constructible_v<Wrapper<int>>);
 ```
 
-This keeps contract aligned with member capabilities.
+A defaulted move constructor already receives an exception specification
+derived from its subobjects. The explicit conditional form is useful for
+user-defined moves, or when the contract needs to be visible and checked. Do
+not replace it with an unconditional `noexcept` simply because a container
+looks faster that way.
 
----
+## Why move operations care about the contract
 
-## 8. Move Constructor vs Move Assignment
+During `std::vector` reallocation, the container must move or copy existing
+elements into new storage. If an element move can throw, a naive move sequence
+can leave the container with some elements already moved and no easy rollback.
+Standard containers therefore use the **move-if-noexcept** policy in
+reallocation-sensitive operations: prefer move when it is non-throwing (or
+copy is unavailable), otherwise use copy when copying can preserve the strong
+exception guarantee.
 
-These two operations have different failure surfaces.
-
-1. move constructor builds a new object from source,
-2. move assignment mutates an existing object, often after releasing old state.
-
-A type may legitimately be nothrow-move-constructible but not nothrow-move-assignable.
-Do not assume symmetry.
-
----
-
-## 9. Rule of Zero and `noexcept`
-
-If class delegates ownership to standard members (`std::vector`, `std::unique_ptr`, etc.),
-Rule of Zero often gives correct move semantics with proper noexcept propagation automatically.
-
-Manual special-member definitions should be used when semantics truly require customization,
-not by default habit.
-
----
-
-## 10. Interaction with `std::move_if_noexcept`
-
-`std::move_if_noexcept(x)` returns:
-
-- `T&&` if move construction is known nothrow (or copy unavailable),
-- otherwise `const T&` to favor copy path.
-
-This utility embodies the same policy many generic components use internally.
+`std::move_if_noexcept(x)` exposes that policy directly:
 
 ```cpp
+#include <utility>
+
 template <class T>
 void relocate(T& x) {
     T y(std::move_if_noexcept(x));
 }
 ```
 
-Correct `noexcept` on your type directly affects this behavior.
+For an lvalue `x`, `std::move_if_noexcept(x)` returns:
 
----
+- `T&&` when `std::is_nothrow_move_constructible_v<T>` is true, or when `T`
+  is not copy-constructible;
+- `const T&` otherwise, so a copy can be selected.
 
-## 11. Strong Exception Guarantee Perspective
+This is why `noexcept` on a move operation changes generic behavior. A type
+with a potentially throwing move and an available copy may be copied during
+`vector` growth; a type with a non-throwing move is eligible for the move path.
+The exact implementation strategy is still an implementation detail, but the
+trait and utility semantics are part of the language and library interface.
 
-For containers and generic algorithms,
-strong guarantee usually means operation either:
+## When a move should be `noexcept`
 
-1. succeeds completely,
-2. or leaves observable state unchanged.
+A move constructor or move assignment should be marked `noexcept` only when its
+entire implementation is non-throwing:
 
-Potentially throwing move can make rollback logic complex or impossible in cheap form.
-Nothrow move is therefore a structural enabler, not just micro-optimization.
+- pointer/handle stealing without allocation;
+- moving members that are themselves nothrow-movable;
+- operations whose failure is handled before the move contract begins.
 
----
+Typical examples include `std::unique_ptr`, simple smart handles, and
+aggregates of nothrow-movable members. A move that allocates memory, invokes a
+fallible user callback, or delegates to a member with a throwing move is not
+automatically non-throwing.
 
-## 12. RAII and Failure Boundaries
+If a class has a user-declared move constructor, do not add `noexcept` as a
+muscle-memory annotation. Check the members, or let a defaulted special member
+derive its exception specification automatically. A declaration such as
+`Node(Node&&) noexcept = default;` is safe only when every moved subobject is
+known to be non-throwing; an unconditional annotation can turn an ordinary
+exception into `std::terminate`.
 
-Even with `noexcept` move, class invariants must remain valid on all paths.
-Design principles:
+Move construction and move assignment have different failure surfaces. Move
+construction builds a new object from the source. Move assignment first has to
+deal with the destination's existing state, which may involve destroying or
+releasing resources. A type can legitimately be nothrow-move-constructible but
+not nothrow-move-assignable. Check
+`std::is_nothrow_move_constructible_v<T>` and
+`std::is_nothrow_move_assignable_v<T>` separately.
 
-1. moved-from objects remain valid (though unspecified state),
-2. ownership transfer is single and explicit,
-3. no leaks under partial transfer logic.
+## `std::move_if_noexcept` in practice
 
-`noexcept` does not repair bad ownership design.
-
----
-
-## 13. Practical Type Categories
-
-### 13.1 Usually Nothrow-Movable
-
-- types wrapping raw handles with simple swap/steal logic,
-- smart pointers like `std::unique_ptr`,
-- aggregates of nothrow-movable members.
-
-### 13.2 Potentially Throwing Move
-
-- types that allocate during move,
-- types with user-defined invariants requiring fallible operations,
-- wrappers over third-party components with throwing move.
-
-Classify honestly before annotating.
-
----
-
-## 14. Common Anti-Patterns
-
-1. Marking move `noexcept` to “speed up vector” without proof.
-2. Forgetting conditional `noexcept` in templated wrappers.
-3. Assuming copy/move noexcept status remains unchanged after member evolution.
-4. Equating “rarely throws” with “cannot throw.”
-
-Each anti-pattern weakens reliability of generic code.
-
----
-
-## 15. Evolution Hazard in Real Codebases
-
-A type may start nothrow-movable,
-then later add a member whose move can throw.
-
-If old unconditional `noexcept` remains,
-contract silently becomes invalid.
-
-Mitigation:
-
-1. prefer defaulted special members with conditional noexcept,
-2. add static assertions on key traits,
-3. include noexcept traits in API compatibility checks.
-
----
-
-## 16. Testing Strategy
-
-You cannot test all exception paths by chance.
-Use layered checks:
-
-1. compile-time traits (`is_nothrow_move_constructible`),
-2. targeted tests for moved-from validity,
-3. sanitizer-assisted leak/dangling checks,
-4. stress tests on container reallocation-heavy workloads.
-
----
-
-## 17. Diagnostics Helpers
-
-Simple diagnostic assertions:
+The trait used by `move_if_noexcept` is about construction from an rvalue, not
+just about the spelling of a move constructor:
 
 ```cpp
-template <class T>
-constexpr void require_nothrow_move() {
-    static_assert(std::is_nothrow_move_constructible_v<T>,
-                  "T must be nothrow-move-constructible");
-}
-```
+#include <type_traits>
+#include <utility>
 
-Use carefully in performance-critical generic components where policy requires this property.
-
----
-
-## 18. API Design Guidance
-
-When exposing reusable types:
-
-1. document move/copy exception guarantees,
-2. keep moved-from state contract explicit,
-3. avoid surprising throwing behavior in fundamental operations,
-4. align implementation with declared noexcept contract.
-
-Consumers build assumptions based on these traits.
-
----
-
-## 19. Review Checklist
-
-Before merging type changes, verify:
-
-- [ ] Move constructor noexcept status is justified.
-- [ ] Move assignment noexcept status is justified separately.
-- [ ] Conditional noexcept reflects member traits.
-- [ ] No unconditional noexcept hides fallible sub-operations.
-- [ ] Trait-based behavior changes are documented.
-- [ ] Container performance/correctness impact is evaluated.
-
-If any item is unclear, prefer conservative contracts.
-
----
-
-## 20. Version Notes
-
-- C++11 introduced move semantics and `noexcept`.
-- Modern standard library implementations heavily use noexcept traits in dispatch decisions.
-
-Exact internal heuristics are implementation details,
-but the broad contract-driven behavior is stable enough for engineering design.
-
----
-
-## 21. Worked Comparison
-
-```cpp
-struct A {
-    A(A&&) noexcept = default;
-    A(const A&) = default;
+struct Nothrow {
+    Nothrow() = default;
+    Nothrow(Nothrow&&) noexcept = default;
+    Nothrow(const Nothrow&) = default;
 };
 
-struct B {
-    B(B&&) = default;   // potentially throwing
-    B(const B&) = default;
+struct Throwing {
+    Throwing() = default;
+    Throwing(Throwing&&) noexcept(false) = default;
+    Throwing(const Throwing&) = default;
 };
+
+static_assert(std::is_nothrow_move_constructible_v<Nothrow>);
+static_assert(!std::is_nothrow_move_constructible_v<Throwing>);
+static_assert(std::is_rvalue_reference_v<
+    decltype(std::move_if_noexcept(std::declval<Nothrow&>()))>);
+static_assert(std::is_lvalue_reference_v<
+    decltype(std::move_if_noexcept(std::declval<Throwing&>()))>);
 ```
 
-In generic relocation contexts,
-`A` is more likely to follow move path,
-while `B` may trigger copy-preserving strategy.
+`std::is_nothrow_move_constructible_v<T>` asks whether `T` can be constructed
+from `T&&` without throwing. If a type has no separate move constructor, an
+available copy constructor may satisfy that construction expression, so read
+the trait as a property of the expression rather than as proof that a
+particular constructor was selected.
 
-This difference can appear even when source code “looks similar.”
+## Exception safety and moved-from state
 
----
+`noexcept` move operations are useful because they make the strong exception
+guarantee easier to enforce in generic code. They do not make ownership
+automatic. A moved-from object must still be destructible and assignable as
+required by its type's contract; its value is valid but unspecified unless the
+type documents a stronger guarantee.
 
-## Example
+A move operation should transfer ownership exactly once and leave the source
+in a state from which destruction is safe. If a member move could throw after
+partial ownership transfer, a `noexcept` annotation does not repair the design;
+the operation needs a different ownership strategy or must honestly remain
+potentially throwing.
 
-A runnable version of this topic:
+Rule of Zero is often the best starting point: if ownership is held by
+standard members such as `std::unique_ptr` and `std::vector`, defaulted special
+members propagate the right move/copy behavior and exception specifications.
+Write custom special members only when the class has a real resource protocol
+that the standard members cannot express.
 
-- [noexcept-move.cpp](../../examples/noexcept-move.cpp)
+## Testing and review
 
-## 22. Conclusion
+Do not test `noexcept` only by reading the source. Test both the compile-time
+contract and the runtime state:
 
-`noexcept` on move operations is part of your type’s semantic ABI for generic code.
-It influences both safety strategy and performance behavior.
+- compile-time assertions for the traits a generic component requires;
+- tests that a moved-from object can be destroyed and reassigned;
+- container-growth tests under allocation and exception pressure;
+- sanitizer runs for leaks and lifetime errors;
+- a deliberate throwing-move test to verify fallback or documented failure.
 
-Reliable engineering practice is:
+A `noexcept` declaration is an API promise. If a member changes from a
+nothrow-movable type to a potentially throwing one, the trait and possibly the
+container strategy change. Treat that as an interface review event, not a
+local refactoring detail.
 
-1. declare `noexcept` only when proven,
-2. use conditional `noexcept` for composed/templated types,
-3. treat trait changes as API-significant events,
-4. optimize after contracts are correct.
+## References
 
-In short, `noexcept` is not decoration;
-it is a correctness and optimization boundary that should be designed deliberately.
+- [noexcept specifier](https://en.cppreference.com/w/cpp/language/noexcept_spec)
+- [noexcept operator](https://en.cppreference.com/w/cpp/language/noexcept)
+- [std::move_if_noexcept](https://en.cppreference.com/w/cpp/utility/move_if_noexcept)
+- [std::is_nothrow_move_constructible](https://en.cppreference.com/w/cpp/types/is_move_constructible)
+- [std::vector](https://en.cppreference.com/w/cpp/container/vector)
+- Standard clauses: `[except.spec]`, `[class.copy.ctor]`,
+  `[class.copy.assign]`, `[utility.move_if_noexcept]`, `[vector.modifiers]`,
+  `[res.on.exception.handling]`
+- Runnable example: [noexcept-move.cpp](../../examples/noexcept-move.cpp)
+
+## Summary
+
+`noexcept` is a contract, not a decoration. Mark a move only after checking
+its whole path, prefer defaulted special members with compiler-derived
+specifications, inspect move construction and move assignment separately, and
+remember that moved-from objects are valid but unspecified. `std::move_if_noexcept`
+and the standard container policies explain why this contract matters beyond
+micro-optimization.

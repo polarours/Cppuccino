@@ -28,6 +28,7 @@ REVIEWED = {
     'coroutines-lifetime-and-suspension-points.md',
     'cpp-memory-model-and-atomics-basics.md',
     'data-race.md',
+    'noexcept-and-move-operations.md',
     'dangling-lambda-captures.md',
     'dangling-pointer.md',
     'dangling-string-view.md',

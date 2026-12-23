@@ -3,6 +3,7 @@
 // Compile with: g++ -std=c++17 -o noexcept-move noexcept-move.cpp
 
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <memory>
@@ -75,7 +76,12 @@ public:
         }
         std::cout << "[Move] " << name_ << " (might throw)\n";
     }
-    
+
+    // Copy constructor - keeps the move_if_noexcept fallback meaningful
+    ThrowingMove(const ThrowingMove& other) : name_(other.name_) {
+        std::cout << "[Copy] " << name_ << " (fallback)\n";
+    }
+
     // Move assignment - might throw
     ThrowingMove& operator=(ThrowingMove&& other) {
         name_ = std::move(other.name_);

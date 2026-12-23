@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 19 short, 92 without a standard reference
+- 19 short, 91 without a standard reference
 
 ## Inventory
 
@@ -65,7 +65,7 @@ the depth pass.
 | `docs/en/memento-pattern.md` | concept | unreviewed | 307 | 14 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/memory-pool-and-allocators.md` | concept | unreviewed | 320 | 3 | 0 | no-std-ref | P0 |
 | `docs/en/mvc-pattern.md` | concept | unreviewed | 146 | 2 | 0 | short, no-std-ref, catalog | P1 |
-| `docs/en/noexcept-and-move-operations.md` | concept | unreviewed | 993 | 7 | 0 | no-std-ref | P0 |
+| `docs/en/noexcept-and-move-operations.md` | concept | reviewed | 1025 | 4 | 8 | — | P0 |
 | `docs/en/null-object-pattern.md` | concept | unreviewed | 947 | 16 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/observer-pattern.md` | concept | unreviewed | 350 | 2 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/ownership-and-lifetime.md` | concept | reviewed | 2542 | 10 | 11 | — | P0 |
