@@ -56,6 +56,9 @@ readers and for stable references.
 - Rewrote the coroutine lifetime article (en + zh): separated the C++20
   coroutine state contract from borrow/view lifetime, corrected the lambda
   capture hazard, and added ASan-verified examples.
+- Rewrote the C++ memory-model article (en + zh): corrected the data-race
+  definition, added happens-before/publication proofs, pointer-lifetime and
+  CAS-loop examples, and standard references.
 - Promoted `tinyshell` as a featured systems project in both READMEs,
   pointed exercise links at its `main` branch, documented its opt-in exercise
   contract in the agent kit, and added its default build to the health CI job.

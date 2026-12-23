@@ -1,128 +1,44 @@
 # C++ Memory Model and Atomics Basics
 
-## 1. Introduction
+C++ concurrency is governed by a language-level memory model, not by a
+particular CPU's folklore. The model defines when two actions conflict, when
+they form a data race, when one action happens before another, and what an
+atomic load is allowed to observe. Correct code must be justified in those
+terms; "it works on x86" is not a proof.
 
-Concurrent C++ correctness cannot be established by “it works on my machine.”
-The C++ memory model defines when reads are allowed to observe writes,
-which reorderings are legal,
-and when behavior is simply undefined.
+## What the memory model actually specifies
 
-The single most important rule is:
+Two actions **conflict** when one modifies a memory location and the other
+reads or modifies that same location. A program contains a **data race** when
+it has two potentially concurrent conflicting actions, at least one is not
+atomic, and neither happens before the other. A data race means the program's
+behavior is undefined; there is no "usually fine" execution.
 
-> A data race is undefined behavior.
+The model has several distinct relations:
 
-This chapter focuses on engineering-safe foundations:
+- **sequenced-before** orders evaluations within one thread.
+- **synchronizes-with** connects a release operation to an acquire operation
+  that observes its value.
+- **happens-before** is the transitive ordering used to prove that a read and
+  a conflicting write cannot be concurrent. A release store and an acquire load
+  that reads it create a synchronization edge.
+- **modification order** is a total order over the modifications of each
+  individual atomic object. It is not one global order for all atomics.
 
-1. how to reason with happens-before,
-2. what each memory order actually promises,
-3. which low-level patterns are valid and why.
+`[intro.races]` defines the race and visibility rules; `[atomics.order]` defines
+the ordering constraints for atomic operations. The standard describes
+requirements, not a particular compiler fence or CPU instruction.
 
----
+## Data races and the happens-before proof
 
-## 2. Scope and Non-Goals
-
-### 2.1 Scope
-
-We cover:
-
-- data race definition and consequences,
-- atomic operations and ordering semantics,
-- release/acquire publication patterns,
-- read-modify-write operations,
-- practical design and review checklists.
-
-### 2.2 Non-Goals
-
-We do not attempt to build complete lock-free data structures in this chapter.
-The goal is correct foundations, not advanced algorithm catalog.
-
----
-
-## 3. Core Vocabulary
-
-### 3.1 Threads of Execution
-
-Each thread has its own evaluation order (“sequenced-before” relation locally).
-Cross-thread visibility requires explicit synchronization.
-
-### 3.2 Data Race
-
-A data race exists if:
-
-1. two conflicting operations access the same memory location,
-2. at least one is a write,
-3. they are in different threads,
-4. and they are not ordered by synchronization/happens-before.
-
-If a data race exists, program behavior is undefined.
-
-### 3.3 Happens-Before
-
-`A` happens-before `B` means effects of `A` are visible to `B` under language rules.
-This is the central proof tool for concurrent correctness.
-
-### 3.4 Modification Order
-
-For each atomic object, all writes to that object form a single total order.
-This order is per-atomic-object, not global across all atomics.
-
----
-
-## 4. Atomic Types: What They Guarantee
-
-`std::atomic<T>` provides atomic operations for supported `T`.
-
-Atomicity means operations on that object are indivisible with respect to other threads.
-Atomicity alone is not enough for visibility ordering of non-atomic data.
-
-Example:
-
-```cpp
-std::atomic<int> counter{0};
-counter.fetch_add(1, std::memory_order_relaxed);
-```
-
-This guarantees atomic increment of `counter`.
-It does not automatically order unrelated memory accesses.
-
----
-
-## 5. Memory Orders at a Glance
-
-### 5.1 `memory_order_relaxed`
-
-- atomicity only,
-- no synchronization with other operations,
-- useful for statistics/counters where ordering is irrelevant.
-
-### 5.2 `memory_order_release`
-
-- used on stores (or RMW with release semantics),
-- ensures prior writes in same thread become visible to a matching acquire observer.
-
-### 5.3 `memory_order_acquire`
-
-- used on loads (or RMW with acquire semantics),
-- prevents subsequent reads/writes from moving before the acquire,
-- synchronizes with a corresponding release on same atomic object.
-
-### 5.4 `memory_order_acq_rel`
-
-- used on read-modify-write operations,
-- combines both acquire and release properties.
-
-### 5.5 `memory_order_seq_cst`
-
-- strongest commonly used order,
-- establishes a single global total order for sequentially consistent atomics,
-- easiest to reason about, often slower on some architectures.
-
----
-
-## 6. Publication Pattern (Correct Baseline)
+`std::atomic<T>` makes operations on one object indivisible, but it does not
+turn unrelated ordinary variables into synchronized data. Atomicity protects
+the atomic object; visibility of other memory needs an ordering edge.
 
 ```cpp
 #include <atomic>
+#include <iostream>
+#include <thread>
 
 std::atomic<bool> ready{false};
 int payload = 0;
@@ -134,275 +50,198 @@ void producer() {
 
 void consumer() {
     while (!ready.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
     }
-    // payload == 42 is now guaranteed visible
+    std::cout << payload << '\n';
+}
+
+int main() {
+    std::thread p(producer);
+    std::thread c(consumer);
+    p.join();
+    c.join();
 }
 ```
 
-Why it works:
+This is a safe publication pattern:
 
-1. `payload = 42` is sequenced-before release-store in producer.
-2. acquire-load observes the release-store value.
-3. synchronization edge is established.
-4. writes before release become visible after acquire.
+1. `payload = 42` is sequenced-before the release store.
+2. A consumer that reads `true` from `ready` with an acquire load synchronizes
+   with that release store.
+3. The write to `payload` therefore happens before the consumer's read; the
+   read and write are not a data race.
 
----
+If the producer and consumer use `memory_order_relaxed` for `ready` instead,
+the compiler and CPU may make the store visible without making `payload`
+visible. There is no release/acquire edge, so `payload` is not protected. On a
+particular machine the program may print `42` many times and still be wrong;
+on another architecture, compiler, or optimization level it may print `0` or
+do worse.
 
-## 7. Incorrect Variant: Relaxed Flag for Publication
+Atomicity is not the same as being lock-free. `std::atomic<T>` may use an
+internal lock for a type that is too large or not available as a native atomic.
+Use `std::atomic<T>::is_always_lock_free` for a compile-time check and
+`is_lock_free()` for the runtime property before calling a path "lock-free".
+
+## Memory orders without folklore
+
+| Order | Meaning | Typical use |
+|---|---|---|
+| `relaxed` | Atomicity and per-object modification order; no cross-thread synchronization edge | Independent statistics, sequence numbers where stale observations are allowed |
+| `release` | A store (or RMW) makes earlier side effects visible to an acquire that reads its value | Publisher releasing a completed object |
+| `acquire` | A load (or RMW) that reads a release value orders later operations after the synchronization | Subscriber reading the published object |
+| `acq_rel` | Both acquire and release on an RMW operation | A queue/stack operation that consumes and publishes |
+| `seq_cst` | Acquire/release plus a single total order over all sequentially consistent operations, consistent with happens-before | Correctness baseline and algorithms needing a global order |
+
+These orders are not interchangeable labels for "how slow the instruction
+is". `release` and `acquire` are meaningful only as a matching pair on an
+atomic object (or through a valid fence, which is harder to review).
+`seq_cst` is the easiest starting point, but it is not automatically slower on
+every architecture; measure before relaxing it.
+
+`memory_order_relaxed` still has a modification order for the atomic object,
+so an atomic `fetch_add` is not a torn read-modify-write. It merely provides no
+synchronization edge for surrounding ordinary memory. A relaxed counter is a
+good example when only its final atomic value matters; a relaxed flag used as
+a publication signal is not.
+
+## Publication and object lifetime
+
+The release/acquire example above publishes an `int`, which has static storage
+duration. Publishing a pointer has an additional hazard: the pointer does not
+own the pointed-to object. A consumer may observe the pointer after the
+producer has destroyed the object, producing use-after-free even though the
+pointer load itself is atomic.
+
+Use one of these lifetime designs:
+
+- keep the object alive for the lifetime of every reader (for example, static
+  or arena storage with an explicit shutdown boundary);
+- transfer shared ownership with a reference-counted object and publish it
+  through a synchronized mechanism (C++20 also provides
+  `std::atomic<std::shared_ptr<T>>`);
+- use an epoch/reclamation protocol, or a mutex, when the ownership protocol
+  is more complex than a local proof can support.
+
+Atomic pointer operations do not provide automatic reference counting. If the
+lifetime rule is not explicit in the API, the publication is incomplete.
+`std::shared_ptr` also needs synchronization for the pointer slot itself when
+it can be reassigned concurrently; atomic shared-pointer operations handle that
+case, while ordinary `shared_ptr` assignment does not.
+
+## RMW, CAS, and composite invariants
+
+Read-modify-write operations (`fetch_add`, `fetch_sub`, `exchange`,
+`compare_exchange_weak/strong`) are indivisible with respect to competing
+operations on the same atomic object. A compare-exchange loop must be written
+for spurious failure and competing updates:
 
 ```cpp
-void producer_bad() {
-    payload = 42;
-    ready.store(true, std::memory_order_relaxed); // insufficient
-}
+#include <atomic>
+#include <iostream>
+#include <thread>
+#include <vector>
 
-void consumer_bad() {
-    while (!ready.load(std::memory_order_relaxed)) {
-    }
-    // payload visibility is not guaranteed
-}
-```
-
-Even if this appears to work on some hardware,
-the language does not guarantee visibility ordering here.
-
----
-
-## 8. Read-Modify-Write Operations
-
-RMW operations include:
-
-- `fetch_add`, `fetch_sub`,
-- `exchange`,
-- `compare_exchange_weak/strong`.
-
-These operations are atomic with respect to competing operations on same atomic object.
-
-Example:
-
-```cpp
-std::atomic<int> x{0};
-x.fetch_add(1, std::memory_order_acq_rel);
-```
-
-Use `acq_rel` when operation both consumes prior synchronization and publishes subsequent state.
-
----
-
-## 9. CAS Loop Pattern
-
-```cpp
 std::atomic<int> value{0};
 
 void increment_if_even() {
     int expected = value.load(std::memory_order_relaxed);
     while ((expected % 2) == 0) {
         if (value.compare_exchange_weak(
-                expected,
-                expected + 1,
+                expected, expected + 1,
                 std::memory_order_acq_rel,
                 std::memory_order_relaxed)) {
-            break;
+            return;
         }
-        // expected updated on failure
+        // On failure, compare_exchange_weak writes the observed value to expected.
     }
+}
+
+int main() {
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 8; ++i) {
+        threads.emplace_back(increment_if_even);
+    }
+    for (auto& thread : threads) {
+        thread.join();
+    }
+    std::cout << value.load(std::memory_order_relaxed) << '\n';
 }
 ```
 
 Key points:
 
-1. `compare_exchange_weak` may fail spuriously.
-2. failure memory order must be no stronger than success order.
-3. loop structure must tolerate retries.
-
----
-
-## 10. Fences: Powerful but Easy to Misuse
-
-`atomic_thread_fence` can impose ordering without directly touching a specific atomic object.
-However, fence-based designs are harder to prove and review.
-
-Engineering recommendation:
-
-1. prefer operation-associated orders (`store(..., release)`, `load(..., acquire)`),
-2. use explicit fences only with strong justification and documentation.
-
----
-
-## 11. `volatile` Is Not Synchronization
-
-In C++, `volatile` is primarily for special memory access semantics (e.g., MMIO contexts).
-It does **not** provide inter-thread synchronization guarantees.
-
-Do not replace atomics/mutexes with `volatile` for concurrency correctness.
-
----
-
-## 12. Atomicity vs Composite Invariants
-
-Atomic operations protect individual memory locations.
-They do not automatically protect multi-variable invariants.
-
-If consistency requires multiple fields to move together,
-use:
-
-1. a lock,
-2. or a formally verified lock-free protocol with explicit ordering proof.
-
----
-
-## 13. Architecture Myths
-
-“x86 is strong, so this is safe” is not a language proof.
-
-Correctness must be proven in C++ memory-model terms,
-not by relying on one CPU family’s observed behavior.
-
-Portability failures often appear only after:
-
-- architecture change,
-- compiler upgrade,
-- optimization level change.
-
----
-
-## 14. Choosing an Initial Memory Order Strategy
-
-Practical strategy for teams:
-
-1. start with `seq_cst` for correctness clarity,
-2. write tests and invariants,
-3. relax to acquire/release or relaxed only with proof,
-4. benchmark after correctness is established.
-
-Premature weakening of memory order is a common source of latent bugs.
-
----
-
-## 15. Testing and Verification Reality
-
-Concurrent bugs are schedule-dependent and non-deterministic.
-Absence of failure is not proof of correctness.
-
-Use layered validation:
-
-1. stress tests with randomized scheduling pressure,
-2. ThreadSanitizer for race detection,
-3. model-level reasoning in code review,
-4. assertions for protocol state transitions.
-
----
-
-## 16. Typical Safe Use Cases for Relaxed Order
-
-`memory_order_relaxed` is acceptable when:
-
-1. only atomicity matters,
-2. no thread uses that atomic as publication/synchronization signal,
-3. stale value observations are acceptable by design.
-
-Common example: telemetry counters.
-
-```cpp
-std::atomic<unsigned long long> events{0};
-
-void record() {
-    events.fetch_add(1, std::memory_order_relaxed);
-}
-```
-
----
-
-## 17. Typical Publication Pattern with Pointer
-
-```cpp
-struct Config {
-    int threshold;
-};
-
-std::atomic<Config*> g_cfg{nullptr};
-
-void publish(Config* p) {
-    g_cfg.store(p, std::memory_order_release);
-}
-
-Config* acquire_cfg() {
-    return g_cfg.load(std::memory_order_acquire);
-}
-```
-
-Consumer observing non-null pointer via acquire load
-also observes prior initialization performed before release store.
-
----
-
-## 18. When to Prefer Mutex Over Atomics
-
-Use mutex if:
-
-1. multiple fields must remain consistent together,
-2. protocol complexity exceeds easy local proof,
-3. maintenance/readability is a priority,
-4. contention profile does not justify lock-free complexity.
-
-Lock-free is not automatically faster in end-to-end systems.
-
----
-
-## 19. Review Checklist
-
-Before merging atomic code, verify:
-
-1. Is there a clear happens-before proof?
-2. Are data-race-free guarantees explicit?
-3. Are memory orders minimal but sufficient?
-4. Is `relaxed` used only where ordering is irrelevant?
-5. Are architecture assumptions avoided?
-6. Is fallback to mutex considered and documented?
-
-If proof is unclear, simplify design.
-
----
-
-## 20. Terminology Precision in Documentation
-
-Use terms precisely:
-
-- “undefined behavior” for data races,
-- “synchronizes-with” for release/acquire edges,
-- “happens-before” for visibility guarantee.
-
-Avoid vague wording like “likely visible” in technical docs.
-
----
-
-## 21. Version Notes
-
-- C++11 introduced formal memory model and atomics.
-- Later standards expanded atomic support and utility APIs.
-- Core correctness principles in this chapter remain stable across modern standards.
-
-Always state language mode in reproducible examples.
-
----
-
-## Example
-
-A runnable version of this topic:
-
-- [pitfall-memory-order-pitfalls.cpp](../../examples/pitfall-memory-order-pitfalls.cpp)
-
-## 22. Conclusion
-
-Correct concurrent C++ begins with language-level reasoning, not processor folklore.
-
-Engineering sequence should be:
-
-1. define invariants,
-2. establish happens-before relations,
-3. choose memory orders that satisfy proof,
-4. validate with tooling and stress tests,
-5. optimize only after correctness is locked.
-
-When this discipline is followed,
-atomics become a precise tool rather than a source of nondeterministic defects.
+1. `compare_exchange_weak` may fail even when the value still equals
+   `expected`; a loop is part of the contract.
+2. The failure memory order must not be stronger than the success order (and
+   cannot be `release` or `acq_rel`).
+3. The loop must terminate under contention and must not retry with a stale
+   `expected`.
+
+An atomic operation protects one memory location, not a multi-field
+invariant. If two fields must change together, an atomic per-field counter is
+not a substitute for a lock or a carefully specified lock-free protocol. A
+version counter can help detect concurrent changes, but it does not make an
+arbitrary pair of updates atomic. For many programs a mutex is the correct
+engineering choice: it is easier to review, easier to test, and often fast
+enough under real contention.
+
+## Fences, volatile, and architecture myths
+
+`std::atomic_thread_fence` can impose ordering without attaching an order to a
+particular store or load, but fence-based proofs require care about which
+atomic operations synchronize with the fence. Prefer operation-associated
+orders (`store(..., release)`, `load(..., acquire)`) unless a fence is
+required by a measured design.
+
+`volatile` is for special memory semantics such as memory-mapped I/O. It is
+not a synchronization primitive, does not make a data race defined, and must
+not replace `std::atomic` or a mutex. Likewise, "x86 is strongly ordered" is a
+statement about one implementation, not the C++ memory model. Compiler
+reordering and a change of architecture can expose a design that was only
+accidentally correct.
+
+Use `memory_order_seq_cst` as a correctness baseline when first implementing
+a protocol. Relax only after writing down the happens-before argument and
+testing the result; then benchmark the actual workload. A weaker order is an
+optimization, not a shortcut for missing synchronization.
+
+## Testing, review checklist, and references
+
+ThreadSanitizer is useful for finding data races in exercised schedules, but a
+clean TSan run is not a proof of the memory-order proof, and a stress test that
+passes is not a proof either. Layer the evidence: model-level reasoning,
+small focused tests, a deterministic or stress scheduler where practical, and
+sanitizers. For C++ atomics, also check that the target type is lock-free if
+the design depends on that property.
+
+Before merging concurrent code, verify:
+
+- [ ] Is every shared non-atomic access ordered by a happens-before edge?
+- [ ] Does every release have a matching acquire that actually reads its value?
+- [ ] Is `relaxed` used only where no cross-thread ordering is required?
+- [ ] Does pointer publication define object lifetime, not just pointer atomicity?
+- [ ] Are CAS failure paths, spurious failures, and ABA hazards handled?
+- [ ] Is `volatile` absent as a synchronization substitute?
+- [ ] Is there a simpler mutex-based design that would be clearer?
+- [ ] Have the claims been checked with a compiler, a sanitizer, and a
+      realistic workload rather than architecture folklore?
+
+References:
+
+- [Memory model](https://en.cppreference.com/w/cpp/language/memory_model)
+- [memory_order](https://en.cppreference.com/w/cpp/atomic/memory_order)
+- [std::atomic](https://en.cppreference.com/w/cpp/atomic/atomic)
+- [Thread support library](https://en.cppreference.com/w/cpp/thread)
+- Standard clauses: `[intro.races]`, `[atomics.order]`,
+  `[atomics.types.operations]`, `[atomics.fences]`, `[thread.threads]`,
+  `[thread.mutex]`
+
+## Summary
+
+The C++ memory model is a proof system: conflict and data-race definitions,
+sequenced-before, synchronizes-with, happens-before, and per-object
+modification order. Atomics provide indivisibility and ordering hooks, not
+automatic safety for surrounding data. State the proof, choose the weakest
+order that satisfies it, account for object lifetime separately from pointer
+atomicity, and prefer a mutex when the protocol is not locally provable.

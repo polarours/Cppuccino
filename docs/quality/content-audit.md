@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 19 short, 93 without a standard reference
+- 19 short, 92 without a standard reference
 
 ## Inventory
 
@@ -44,7 +44,7 @@ the depth pass.
 | `docs/en/connection-pool-api.md` | concept | unreviewed | 426 | 1 | 0 | no-std-ref, few-code | P2 |
 | `docs/en/copy-elision-and-prvalue-materialization.md` | concept | reviewed | 1135 | 4 | 11 | — | P0 |
 | `docs/en/coroutines-lifetime-and-suspension-points.md` | concept | reviewed | 1223 | 2 | 9 | — | P0 |
-| `docs/en/cpp-memory-model-and-atomics-basics.md` | concept | unreviewed | 1033 | 7 | 0 | no-std-ref | P0 |
+| `docs/en/cpp-memory-model-and-atomics-basics.md` | concept | reviewed | 1432 | 2 | 12 | — | P0 |
 | `docs/en/cpp20-concepts.md` | concept | unreviewed | 370 | 9 | 0 | no-std-ref | P2 |
 | `docs/en/cqrs-pattern.md` | concept | unreviewed | 536 | 3 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/decorator-pattern.md` | concept | unreviewed | 282 | 15 | 0 | short, no-std-ref, catalog | P1 |

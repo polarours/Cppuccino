@@ -1,121 +1,28 @@
 # C++ 内存模型与原子操作基础
 
-## 1. 引言
+C++ 并发由语言层的内存模型约束，而不是由某个 CPU 的民间经验决定。内存模型定义了：哪些动作会冲突、何时构成数据竞争、一个动作何时 happens-before 另一个动作，以及原子读取被允许观察到什么值。正确的代码必须用这些术语论证；“在 x86 上能跑”不是证明。
 
-并发代码的正确性不能由“在本机跑了几次没问题”来证明。
-C++ 内存模型定义了跨线程可见性的合法边界，以及哪些行为直接落入未定义行为（UB）。
+## 内存模型到底规定了什么
 
-其中最核心的规则是：
+如果两个动作访问同一个内存位置，其中一个修改该位置，另一个读取或修改它，那么这两个动作**冲突**（conflict）。当程序包含两个**可能并发**的冲突动作，至少一个不是原子操作，并且两者之间没有 happens-before 关系时，就存在**数据竞争**（data race）。数据竞争意味着程序行为未定义；不存在“通常没事”的执行。
 
-> 数据竞争（Data Race）是未定义行为。
+内存模型包含几个不同的关系：
 
-本章聚焦工程落地所需的基础能力：
+- **sequenced-before**：对同一线程内求值顺序进行约束。
+- **synchronizes-with**：把 release 操作和读取其值的 acquire 操作连接起来。
+- **happens-before**：用于证明一次读和一次冲突写不可能并发的传递关系。release 存储与读取该值的 acquire 加载之间会建立同步边。
+- **modification order**：对每个原子对象各自的修改形成一个全序，而不是所有原子共享一个全局全序。
 
-1. 如何用 happens-before 推理可见性；
-2. 各内存序到底承诺了什么；
-3. 哪些常见并发模式是“语言层面可证明正确”的。
+`[intro.races]` 定义了竞争与可见性规则；`[atomics.order]` 定义了原子操作的顺序约束。标准规定的是要求，而不是某个编译器栅栏或某条 CPU 指令。
 
----
+## 数据竞争与 happens-before 证明
 
-## 2. 讨论边界
-
-### 2.1 本章覆盖
-
-- 数据竞争定义与后果；
-- 原子类型与原子操作；
-- `release/acquire` 发布-订阅模式；
-- RMW（读改写）与 CAS 循环；
-- 工程实践与评审清单。
-
-### 2.2 本章不覆盖
-
-不展开完整 lock-free 数据结构实现。
-本章目标是建立可靠的并发语义基础。
-
----
-
-## 3. 必须精确使用的术语
-
-### 3.1 线程内顺序
-
-单线程内有“sequenced-before”关系，描述表达式/语句执行先后。
-但该顺序不会自动跨线程传播。
-
-### 3.2 数据竞争
-
-若满足以下条件即构成数据竞争：
-
-1. 两个线程访问同一内存位置；
-2. 访问冲突（至少一个是写）；
-3. 缺乏同步关系将其有序化。
-
-一旦构成数据竞争，程序行为未定义。
-
-### 3.3 happens-before
-
-若 `A happens-before B`，则 `A` 的效果对 `B` 可见。
-这是并发正确性证明的核心关系。
-
-### 3.4 modification order
-
-每个原子对象上的修改形成该对象自己的全序。
-注意这是“每个对象各自的全序”，不是所有原子共享一个全局全序。
-
----
-
-## 4. 原子类型保证了什么
-
-`std::atomic<T>` 为可支持类型提供原子操作。
-
-“原子”仅表示对该对象的操作不可分割。
-它不自动为其他普通变量提供可见性顺序。
-
-```cpp
-std::atomic<int> counter{0};
-counter.fetch_add(1, std::memory_order_relaxed);
-```
-
-上例保证 `counter` 自身增量原子化，
-但不保证与其他内存访问形成同步关系。
-
----
-
-## 5. 内存序总览
-
-### 5.1 `memory_order_relaxed`
-
-- 仅保证原子性；
-- 不建立同步边；
-- 常用于统计计数等“顺序不敏感”场景。
-
-### 5.2 `memory_order_release`
-
-- 常用于写入（store 或带 release 语义的 RMW）；
-- 保证同线程中 release 之前的写入，对匹配 acquire 可见。
-
-### 5.3 `memory_order_acquire`
-
-- 常用于读取（load 或带 acquire 语义的 RMW）；
-- 禁止后续读写重排到 acquire 之前；
-- 可与同一原子对象上的 release 建立同步。
-
-### 5.4 `memory_order_acq_rel`
-
-- 用于 RMW 场景；
-- 同时具备 acquire 与 release 语义。
-
-### 5.5 `memory_order_seq_cst`
-
-- 最强、最易推理；
-- 对顺序一致原子建立全局单序；
-- 在部分架构上可能代价更高。
-
----
-
-## 6. 发布-订阅：正确基线模式
+`std::atomic<T>` 让针对单个对象的操作不可分割，但它不会把无关的普通变量自动变成同步数据。原子性保护的是原子对象；其他内存的可见性需要排序边。
 
 ```cpp
 #include <atomic>
+#include <iostream>
+#include <thread>
 
 std::atomic<bool> ready{false};
 int payload = 0;
@@ -127,267 +34,133 @@ void producer() {
 
 void consumer() {
     while (!ready.load(std::memory_order_acquire)) {
+        std::this_thread::yield();
     }
-    // 此处读取 payload 可见 42
+    std::cout << payload << '\n';
+}
+
+int main() {
+    std::thread p(producer);
+    std::thread c(consumer);
+    p.join();
+    c.join();
 }
 ```
 
-推理链条：
+这是安全的发布模式：
 
-1. `payload = 42` 在 producer 中先于 release-store；
-2. consumer 的 acquire-load 读取到该 release 写入；
-3. 建立 synchronizes-with；
-4. 进而形成 happens-before，可见性成立。
+1. `payload = 42` 在 release 存储之前 sequenced-before。
+2. 消费者用 acquire 加载读到 `ready == true`，与该 release 存储 synchronizes-with。
+3. 因此对 `payload` 的写 happens-before 消费者的读；读和写不构成数据竞争。
 
----
+如果生产者与消费者改用 `memory_order_relaxed` 访问 `ready`，编译器和 CPU 可能让存储可见，却没有让 `payload` 可见。因为没有 release/acquire 边，`payload` 不受保护。某台机器上程序可能连续多次打印 `42`，仍然是错的；换架构、编译器或优化级别后，它可能打印 `0`，甚至出现更糟的行为。
 
-## 7. 错误示例：用 relaxed 做发布信号
+原子性不等于无锁。对于太大或没有原生原子指令的类型，`std::atomic<T>` 可能使用内部锁。若设计依赖“无锁”，先用 `std::atomic<T>::is_always_lock_free` 做编译期检查，并用 `is_lock_free()` 确认运行时属性。
 
-```cpp
-void producer_bad() {
-    payload = 42;
-    ready.store(true, std::memory_order_relaxed);
-}
+## 内存序总览
 
-void consumer_bad() {
-    while (!ready.load(std::memory_order_relaxed)) {
-    }
-    // 对 payload 可见性无语言保证
-}
-```
+| 内存序 | 含义 | 典型用途 |
+|---|---|---|
+| `relaxed` | 仅保证原子性与单对象修改顺序；不建立跨线程同步边 | 独立统计计数、允许观察到旧值的序号 |
+| `release` | 存储（或 RMW）让先前副作用对读取该值的 acquire 可见 | 发布者发布已完成对象 |
+| `acquire` | 读取 release 值的加载（或 RMW）把后续操作排在同步之后 | 订阅者读取已发布对象 |
+| `acq_rel` | RMW 同时具有 acquire 与 release 语义 | 既要消费又要发布状态的队列/栈操作 |
+| `seq_cst` | acquire/release 以及所有顺序一致操作上的单一全序，并与 happens-before 一致 | 正确性基线与需要全局顺序的算法 |
 
-即便在某些机器上“看起来正常”，也不构成标准语义保证。
+这些内存序不是“指令有多慢”的标签。`release` 和 `acquire` 只有在原子对象上成对匹配才有意义（或通过合法但更难审查的 fence）。`seq_cst` 是最容易建立正确性基线的起点，但它在所有架构上都不一定更慢；放松之前先测量。
 
----
+`memory_order_relaxed` 仍然有原子对象的修改顺序，所以原子 `fetch_add` 不会被撕裂成读改写三步。它只是不为周围的普通内存建立同步边。只关心最终原子值的计数器适合 relaxed；把 relaxed 标志当作发布信号则不合适。
 
-## 8. 读改写（RMW）与 CAS
+## 发布与对象生命周期
 
-RMW 操作包括：
+上面的 release/acquire 例子发布的是一个 `int`，它具有静态存储期。发布指针还多一个危险：指针并不拥有它指向的对象。生产者销毁对象后，消费者仍可能观察到该指针，即使指针加载本身是原子的，解引用也会造成 use-after-free。
 
-- `fetch_add` / `fetch_sub`，
-- `exchange`，
-- `compare_exchange_weak/strong`。
+使用以下某一种生命周期设计：
 
-它们对同一原子对象保持原子性竞争行为。
+- 让对象在所有读者存活期间都保持存活（例如静态存储或带明确关闭边界的 arena）；
+- 通过带引用计数的共享所有权转移，并用同步机制发布它（C++20 还提供 `std::atomic<std::shared_ptr<T>>`）；
+- 使用 epoch/回收协议；当所有权协议复杂到无法局部证明时，使用互斥锁。
 
-```cpp
-std::atomic<int> x{0};
-x.fetch_add(1, std::memory_order_acq_rel);
-```
+原子指针操作不会自动提供引用计数。如果 API 没有明确生命周期规则，这个发布就是不完整的。普通 `shared_ptr` 的赋值也不是线程安全的；当指针槽本身会被并发改写时，需要原子共享指针操作或额外的同步。
 
-当操作既要消费先前同步，又要发布后续状态时，`acq_rel` 常是合理选择。
+## RMW、CAS 与复合不变式
 
----
-
-## 9. CAS 循环样式
+读改写操作（`fetch_add`、`fetch_sub`、`exchange`、`compare_exchange_weak/strong`）相对于同一原子对象上的竞争操作是不可分割的。compare-exchange 循环必须容忍伪失败和竞争更新：
 
 ```cpp
+#include <atomic>
+#include <iostream>
+#include <thread>
+#include <vector>
+
 std::atomic<int> value{0};
 
 void increment_if_even() {
     int expected = value.load(std::memory_order_relaxed);
     while ((expected % 2) == 0) {
         if (value.compare_exchange_weak(
-                expected,
-                expected + 1,
+                expected, expected + 1,
                 std::memory_order_acq_rel,
                 std::memory_order_relaxed)) {
-            break;
+            return;
         }
-        // 失败时 expected 会被更新
+        // On failure, compare_exchange_weak writes the observed value to expected.
     }
+}
+
+int main() {
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 8; ++i) {
+        threads.emplace_back(increment_if_even);
+    }
+    for (auto& thread : threads) {
+        thread.join();
+    }
+    std::cout << value.load(std::memory_order_relaxed) << '\n';
 }
 ```
 
 要点：
 
-1. `weak` 允许伪失败，循环重试是预期路径；
-2. 失败内存序不能强于成功内存序；
-3. 代码必须在竞争下保持收敛与正确性。
+1. 即使值仍然等于 `expected`，`compare_exchange_weak` 也可能伪失败；循环是契约的一部分。
+2. 失败内存序不能强于成功内存序（也不能是 `release` 或 `acq_rel`）。
+3. 循环必须在竞争下终止，并且不能拿过期的 `expected` 重试。
 
----
+原子操作保护的是一个内存位置，而不是包含多个字段的不变式。如果两个字段必须一起变化，只用每个字段各自原子并不能替代锁或严格证明的无锁协议。版本计数可以帮助检测并发修改，但不会让任意一对更新自动具有原子性。对很多程序来说，互斥锁才是正确的工程选择：更易审查、更易测试，在真实争用下通常也足够快。
 
-## 10. Fence：可用但不宜滥用
+## Fence、volatile 与架构神话
 
-`atomic_thread_fence` 可建立顺序约束，但可读性与可证明性通常更差。
+`std::atomic_thread_fence` 可以在不把内存序绑定到某次 store/load 的情况下施加顺序约束，但基于 fence 的证明必须仔细说明哪些原子操作与 fence 同步。除非测量结果要求，优先使用与操作绑定的内存序（`store(..., release)`、`load(..., acquire)`）。
 
-工程建议：
+`volatile` 用于内存映射 I/O 等特殊内存语义。它不是同步原语，不会让数据竞争变成有定义行为，也不能替代 `std::atomic` 或互斥锁。类似地，“x86 是强序”只是某一种实现的描述，不是 C++ 内存模型。编译器重排和架构变化会让只在偶然条件下正确的设计暴露问题。
 
-1. 优先使用与操作绑定的内存序（release/acquire）；
-2. 仅在必要时使用 fence，并补充分层注释与证明。
+第一次实现协议时，用 `memory_order_seq_cst` 建立正确性基线。写下 happens-before 论证并完成测试后，再放松内存序；然后在真实负载上测量。更弱的内存序是优化，不是补同步的捷径。
 
----
+## 测试、评审清单与参考资料
 
-## 11. `volatile` 不是线程同步工具
+ThreadSanitizer 对实际执行到的调度中的竞态很有用，但一次干净的 TSan 运行不能证明内存序论证成立，压力测试通过同样不是证明。证据应当分层：模型级推理、小而集中的测试、在可行时使用确定性或压力调度器，以及 sanitizer。如果设计依赖无锁属性，还应确认目标类型确实无锁。
 
-在 C++ 中，`volatile` 主要用于特殊内存访问语义（如 MMIO）。
-它不提供线程间同步保证。
+合并并发代码前，检查：
 
-不要用 `volatile` 代替 `std::atomic` 或互斥锁。
+- [ ] 每一次共享非原子访问是否都有 happens-before 边排序？
+- [ ] 每个 release 是否有真正读取其值的 acquire 与之匹配？
+- [ ] `relaxed` 是否只用于不需要跨线程顺序的场景？
+- [ ] 发布指针时是否定义了对象生命周期，而不只是指针原子性？
+- [ ] CAS 失败路径、伪失败和 ABA 风险是否处理？
+- [ ] 是否避免了把 `volatile` 当同步工具？
+- [ ] 是否存在更简单、更清晰的 mutex 设计？
+- [ ] 结论是否经过编译器、sanitizer 和真实负载验证，而不是架构传说？
 
----
+参考资料：
 
-## 12. 原子性不等于不变式一致性
+- [Memory model](https://en.cppreference.com/w/cpp/language/memory_model)
+- [memory_order](https://en.cppreference.com/w/cpp/atomic/memory_order)
+- [std::atomic](https://en.cppreference.com/w/cpp/atomic/atomic)
+- [Thread support library](https://en.cppreference.com/w/cpp/thread)
+- 标准条款：`[intro.races]`、`[atomics.order]`、
+  `[atomics.types.operations]`、`[atomics.fences]`、`[thread.threads]`、
+  `[thread.mutex]`
 
-原子操作保护的是“单个内存位置的操作原子化”。
-若你的不变式涉及多个字段协同更新，单个原子不足以覆盖。
+## 总结
 
-应使用：
-
-1. 互斥锁保护复合状态；或
-2. 经严格证明的 lock-free 协议。
-
----
-
-## 13. 架构经验不能替代语言证明
-
-“x86 很强，所以这样写没问题”不是 C++ 语义证明。
-
-跨平台与长期维护中，问题常在以下条件变化时出现：
-
-- CPU 架构更换；
-- 编译器版本升级；
-- 优化级别变更。
-
-正确性必须建立在语言模型上。
-
----
-
-## 14. 团队内存序选择策略
-
-实用流程：
-
-1. 先用 `seq_cst` 建立正确性基线；
-2. 通过测试与评审固定协议不变式；
-3. 再有目标地放松到 acquire/release 或 relaxed；
-4. 最后在真实负载上评估收益。
-
-过早“降序”是并发缺陷高发源。
-
----
-
-## 15. 验证与测试现实
-
-并发 bug 高度依赖时序，偶发且难复现。
-“没测出错”不等于“没有错误”。
-
-建议组合验证：
-
-1. 压力测试与随机调度扰动；
-2. ThreadSanitizer 竞态检测；
-3. 代码评审中的 happens-before 证明；
-4. 协议状态断言。
-
----
-
-## 16. relaxed 的合理使用边界
-
-`relaxed` 适用于：
-
-1. 仅需原子性，
-2. 不承担发布/同步信号角色，
-3. 允许读取到滞后值。
-
-典型例子是遥测计数器：
-
-```cpp
-std::atomic<unsigned long long> events{0};
-
-void record() {
-    events.fetch_add(1, std::memory_order_relaxed);
-}
-```
-
----
-
-## 17. 指针发布模式示例
-
-```cpp
-struct Config {
-    int threshold;
-};
-
-std::atomic<Config*> g_cfg{nullptr};
-
-void publish(Config* p) {
-    g_cfg.store(p, std::memory_order_release);
-}
-
-Config* acquire_cfg() {
-    return g_cfg.load(std::memory_order_acquire);
-}
-```
-
-若 acquire 读到非空指针，则可见 release 之前对 `Config` 的初始化写入。
-
----
-
-## 18. 何时应优先 `std::mutex`
-
-以下场景优先互斥锁：
-
-1. 复合状态一致性要求高；
-2. 原子协议复杂到难以局部证明；
-3. 可维护性优先于理论极限性能；
-4. 实际争用水平并不支持 lock-free 的复杂度投入。
-
-“无锁”并不天然更快，也不天然更可靠。
-
----
-
-## 19. 代码评审清单
-
-合并前至少确认：
-
-1. 是否存在清晰的 happens-before 证明链；
-2. 是否完全消除数据竞争；
-3. 内存序是否“最小但充分”；
-4. `relaxed` 是否仅用于顺序不敏感场景；
-5. 是否避免了架构特定假设；
-6. 是否评估了互斥锁替代方案。
-
-若证明无法清晰表达，优先简化方案。
-
----
-
-## 20. 文档术语规范
-
-建议统一使用：
-
-- “未定义行为（UB）”描述数据竞争后果；
-- “synchronizes-with”描述 release/acquire 同步边；
-- “happens-before”描述可见性推理关系。
-
-避免“通常可见”“大概率正确”这类模糊措辞。
-
----
-
-## 21. 版本备注
-
-- C++11 引入正式内存模型与原子库；
-- 后续标准持续扩展原子生态；
-- 本章核心正确性原则在现代标准中保持稳定。
-
-示例和结论应明确目标标准模式。
-
----
-
-## 示例
-
-这个主题的可运行版本：
-
-- [pitfall-memory-order-pitfalls.cpp](../../examples/pitfall-memory-order-pitfalls.cpp)
-
-## 22. 总结
-
-正确的并发 C++ 必须从语言语义出发，而非 CPU 经验。
-
-推荐工程路径：
-
-1. 先定义并发不变式；
-2. 再建立 happens-before 证明；
-3. 选择满足证明的内存序；
-4. 用工具与压力测试验证；
-5. 最后再做性能优化。
-
-当团队遵循这一顺序，原子操作就是可推理的精密工具，而不是不可控风险源。
+C++ 内存模型是一套证明系统：冲突与数据竞争定义、sequenced-before、synchronizes-with、happens-before 以及单对象修改顺序。原子操作为单个对象提供不可分割性和排序钩子，不会自动保护周围数据。写出证明，选择满足证明的最弱内存序，把对象生命周期与指针原子性分开处理；当协议无法局部证明时，优先使用互斥锁。

@@ -26,6 +26,7 @@ REVIEWED = {
     'const-correctness-pitfalls.md',
     'copy-elision-and-prvalue-materialization.md',
     'coroutines-lifetime-and-suspension-points.md',
+    'cpp-memory-model-and-atomics-basics.md',
     'data-race.md',
     'dangling-lambda-captures.md',
     'dangling-pointer.md',
