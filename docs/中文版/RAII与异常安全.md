@@ -1,72 +1,21 @@
 # RAII 与异常安全
 
-## 1. 引言
+RAII（Resource Acquisition Is Initialization）把资源的生命周期绑定到对象生命周期。它是一种语言层所有权技术，不是命名约定，也不只是避免泄漏的技巧。构造函数获取资源或接管所有权；析构函数在每次正常离开作用域以及栈展开期间释放资源。于是异常安全成为类型和不变式的性质，而不是一堆清理分支的集合。
 
-RAII（Resource Acquisition Is Initialization）是 C++ 最核心的设计原则之一。
-它不是“代码风格建议”，也不只是“避免泄漏”的技巧。
+## 语言提供了哪些保证
 
-RAII 建立的是更强不变式：
+RAII 依赖确定性的析构规则：
 
-> 资源生命周期绑定到对象生命周期，而对象生命周期受语言语义严格约束。
+- 自动存储期对象在作用域退出时析构，包括由异常导致的退出。
+- 同一作用域内的对象按构造逆序析构。
+- 如果构造函数抛出异常，已经完成构造的子对象会自动析构；对象本身不算构造完成。
+- 栈展开期间不能让另一个异常逃出析构函数。如果已有异常正在活跃，析构函数又抛出异常，程序调用 `std::terminate`。除非某个成员的析构可能抛出，否则析构函数隐式为 `noexcept(true)`。
 
-异常处理会带来非线性控制流。
-若清理逻辑依赖手工分支，异常路径就会成为正确性薄弱点。
+这些规则并不保证所有程序终止方式都会清理。`std::exit`、`std::abort`、`_Exit` 不会像正常返回或异常那样展开自动对象。RAII 覆盖的是基于作用域的生命周期，而不是进程被杀时的语义。
 
-本章聚焦：
+## RAII 拥有者的形态
 
-1. RAII 依赖的语言保证；
-2. RAII 与异常安全级别的关系；
-3. 生产级 C++ 代码中的可执行实践。
-
----
-
-## 2. 讨论边界
-
-### 2.1 本章覆盖
-
-- 栈展开与确定性析构；
-- 常见资源类别的 RAII 封装；
-- 基本保证/强保证/不抛异常保证；
-- 事务式提交（commit）模式；
-- 常见反模式与评审清单。
-
-### 2.2 本章不覆盖
-
-不罗列所有标准库设施细节。
-目标是建立工程推理框架，而非 API 背诵。
-
----
-
-## 3. RAII 依赖的语言保证
-
-RAII 可成立，前提是 C++ 对对象析构行为有确定性规定。
-
-### 3.1 自动存储期对象
-
-自动存储期对象在作用域退出时析构，
-无论退出是正常路径还是异常路径。
-
-### 3.2 逆序析构
-
-同一作用域内，对象按构造逆序析构。
-这天然形成“后构造先释放”的栈式资源管理。
-
-### 3.3 栈展开期间的二次异常
-
-若栈展开中析构函数再次抛出异常，程序调用 `std::terminate`。
-这也是“析构函数应不抛异常”的根本原因。
-
----
-
-## 4. RAII 类型的基本形态
-
-一个稳健的 RAII 类型通常具备：
-
-1. 构造时获取资源，失败即抛出；
-2. 析构时释放资源且不抛异常；
-3. 所有权语义显式（拷贝/移动策略清晰）。
-
-示例：
+拥有资源的类型应当在构造函数中获取、在析构函数中释放，并明确拷贝/移动所有权。一个典型的只可移动 `std::FILE` 资源封装如下：
 
 ```cpp
 #include <cstdio>
@@ -95,8 +44,12 @@ public:
     }
 
     FileHandle& operator=(FileHandle&& other) noexcept {
-        if (this == &other) return *this;
-        if (fp_) std::fclose(fp_);
+        if (this == &other) {
+            return *this;
+        }
+        if (fp_) {
+            std::fclose(fp_);
+        }
         fp_ = other.fp_;
         other.fp_ = nullptr;
         return *this;
@@ -109,56 +62,33 @@ private:
 };
 ```
 
----
+这个类只可移动，因为两个拥有者不能对同一个流都调用 `fclose`。移动后的对象仍然有效且可析构，其 `fp_` 为空。析构函数采用尽力而为策略，忽略 `std::fclose` 的返回值。如果调用方需要知道刷新或关闭是否失败，类型应当提供显式的 `close()` 操作，在析构前汇报错误。
 
-## 5. 异常安全级别
+当标准拥有者（例如 `std::unique_ptr`）能直接表达所有权规则时，优先使用它。自定义 RAII 的理由是资源协议有额外语义，而不是仅仅为了少写一个 deleter。
 
-### 5.1 基本保证（Basic Guarantee）
+## 异常安全级别
 
-操作失败后：
+异常安全描述操作抛出异常时提供什么保证：
 
-1. 不泄漏资源；
-2. 对象不变式仍成立。
+| 保证 | 异常之后 | 典型后果 |
+|---|---|---|
+| 基本保证 | 不泄漏；每个对象仍然有效并满足不变式 | 状态可能已改变，但程序可继续运行 |
+| 强保证 | 操作没有可观察效果：要么完全成功，要么回滚 | 事务式更新 |
+| 不抛保证 | 操作不会抛出异常 | 析构、交换、底层原语 |
 
-### 5.2 强保证（Strong Guarantee）
+RAII 从结构上提供了基本保证：一旦获取成功，所有作用域退出路径都会执行析构。它**不会**自动提供强保证。部分执行的修改仍然需要提交协议。
 
-操作具备事务语义：
-
-- 要么完全成功；
-- 要么外部可观察状态不变。
-
-### 5.3 不抛异常保证（No-Throw Guarantee）
-
-操作承诺不抛异常。
-常用于析构、交换、底层基础设施接口。
-
-RAII 提供结构基础，但最终保证级别仍由算法设计决定。
-
----
-
-## 6. RAII 是结构能力，不是完整策略
-
-RAII 负责“自动清理”。
-它并不自动提供“回滚语义”。
-
-若要强保证，通常仍需：
-
-1. 构建影子状态；
-2. 执行提交步骤；
-3. 使用不抛异常交换/指针翻转。
-
----
-
-## 7. 强保证的提交模式
+标准提交模式先单独构造新状态，再用不抛异常的交换替换旧状态：
 
 ```cpp
+#include <utility>
 #include <vector>
 
 class Buffer {
 public:
     void replace_all(const std::vector<int>& src) {
-        std::vector<int> tmp = src; // 可能抛
-        data_.swap(tmp);             // 常见实现下 swap 为不抛
+        std::vector<int> tmp = src; // may throw; data_ is untouched
+        data_.swap(tmp);             // no-throw with std::allocator
     }
 
 private:
@@ -166,274 +96,111 @@ private:
 };
 ```
 
-若 `tmp` 构造失败，`data_` 不变，从而实现强保证。
+如果拷贝到 `tmp` 时抛出异常，`data_` 保持不变。如果交换不抛异常，替换相对于 `replace_all` 就具有提交语义。这个保证依赖操作确实不抛；某个自定义分配器的 `swap` 可能抛出，从而破坏论证。`std::vector::swap` 对默认分配器是 noexcept 的，但不要对所有分配器感知类型作同样假设。
 
----
+## 所有权、借用与标准 RAII 类型
 
-## 8. 析构函数与 `noexcept`
+使用能表达设计的最窄所有权模型：
 
-析构函数应默认不抛。
-若释放过程可能失败，应通过显式接口汇报（如 `close()`、错误码、日志），
-而不是在析构中传播异常。
+- **唯一所有权：** `std::unique_ptr`、`std::FILE` 封装、`std::lock_guard`/`std::scoped_lock`。
+- **共享所有权：** 生命周期确实共享时使用 `std::shared_ptr`；用 `std::weak_ptr` 打破循环，避免对象被意外延长。
+- **借用：** 引用和非拥有指针不释放任何东西。被借用的值不能超过拥有者生命周期。
 
-```cpp
-class Socket {
-public:
-    void close();          // 可报告错误
-    ~Socket() noexcept;    // 最终清理，不抛
-};
-```
-
----
-
-## 9. 所有权模型与 RAII
-
-### 9.1 唯一所有权
-
-典型工具：`std::unique_ptr`、文件描述符封装、锁守卫。
-
-### 9.2 共享所有权
-
-典型工具：`std::shared_ptr`。
-仅在确有共享生命周期图时使用，避免“设计不清晰就上共享指针”。
-
-### 9.3 借用关系
-
-借用（引用/裸指针）不负责清理。
-只有拥有者才负责释放资源。
-
----
-
-## 10. 标准库中的 RAII 首选
-
-1. `std::unique_ptr`：堆资源唯一拥有。
-2. `std::shared_ptr`：共享拥有（需配合 `std::weak_ptr` 防循环）。
-3. `std::lock_guard` / `std::scoped_lock`：锁生命周期管理。
-4. `std::vector` / `std::string`：动态存储管理。
-5. `std::jthread`（C++20）：线程生命周期管理。
-
-能用标准 RAII 类型就不要重复造轮子。
-
----
-
-## 11. 锁的 RAII 管理
-
-```cpp
-#include <mutex>
-
-std::mutex m;
-int shared_value = 0;
-
-void update() {
-    std::lock_guard<std::mutex> guard(m);
-    ++shared_value; // 后续即使抛异常，也会自动解锁
-}
-```
-
-若手工 `lock()` / `unlock()`，异常与早返回路径极易遗漏解锁。
-
----
-
-## 12. 多资源获取
-
-当函数需获取多个资源时，
-推荐顺序构造多个 RAII 对象。
-
-若第 N 个资源获取失败，已构造的前 N-1 个对象会自动析构并释放资源。
-无需手写层层回收分支。
-
----
-
-## 13. 部分构造与不变式
-
-构造函数抛异常时，已完成构造的子对象会自动析构。
-
-设计建议：
-
-1. 成功构造后对象立即满足不变式；
-2. 避免“半初始化可用”状态；
-3. 资源成员尽量放在自管理类型中。
-
----
-
-## 14. C API 封装中的 RAII
-
-生产代码经常需调用 C 库。
-这时 RAII 封装是防泄漏关键。
+对于 C 资源，应在获取后立即用自定义 deleter 包装裸句柄。包装过程不能留下异常可以泄漏裸句柄的窗口：
 
 ```cpp
 #include <memory>
+#include <stdexcept>
 
 extern "C" {
-    struct CHandle;
-    CHandle* c_open();
-    void c_close(CHandle*);
+    struct CHandle { int fd; };
+    // Stubs keep this snippet self-contained; a real project links its C library.
+    CHandle* c_open() { return new CHandle{0}; }
+    void c_close(CHandle* handle) { delete handle; }
 }
 
-using CHandlePtr = std::unique_ptr<CHandle, void(*)(CHandle*)>;
+using CHandlePtr = std::unique_ptr<CHandle, void (*)(CHandle*)>;
 
 CHandlePtr make_handle() {
     CHandle* raw = c_open();
-    if (!raw) throw std::runtime_error("c_open failed");
+    if (!raw) {
+        throw std::runtime_error("c_open failed");
+    }
     return CHandlePtr(raw, &c_close);
 }
 ```
 
----
+多个资源应当依次获取到独立的 RAII 对象中。如果第 N 个获取操作抛出异常，已经构造的 1 到 N-1 个对象会自动析构并释放资源。这比每个失败点手写 `goto` 或 `if` 清理阶梯更安全。
 
-## 15. 常见反模式
+## 析构函数、`noexcept` 与错误汇报
 
-1. 在 A 函数 `new`，在远处 B 函数 `delete`；
-2. 手工加锁解锁包裹可抛代码；
-3. 析构函数传播异常；
-4. 用共享所有权掩盖对象边界不清；
-5. 两阶段初始化（构造后再 `init()`）。
-
-这些写法都会削弱异常安全。
-
----
-
-## 16. 两阶段初始化问题
+析构函数是释放资源的最后机会。从析构函数抛出异常很危险，因为可能已经有另一个异常正在展开栈；两个同时活跃的异常会调用 `std::terminate`。让析构函数保持有效 `noexcept`，把可能失败的汇报移到显式 API 中：
 
 ```cpp
-class Bad {
+class Socket {
 public:
-    Bad();
-    void init(); // 可能失败
+    // Explicit close can report a failure to the caller.
+    void close() noexcept;
+    // Destructor performs a best-effort cleanup only.
+    ~Socket() noexcept;
 };
 ```
 
-此模式会产生“对象存在但不可用”的灰区状态。
-更稳健方案：
+这并不意味着忽略资源释放失败，而是决定谁能处理失败。析构函数可以记录日志或诊断信息，但需要响应 `close` 失败的调用方必须在对象仍然存活时调用 `close()`。
 
-1. 构造成功即满足不变式；或
-2. 工厂函数返回已完成初始化对象。
-
----
-
-## 17. 工厂函数与错误建模
-
-当构造流程复杂时，推荐工厂函数统一编排：
+同样的推理适用于锁和其他作用域守卫。守卫保证正常返回、提前返回和异常路径都会解锁。RAII 不设计同步协议；它保证释放操作不会被跳过：
 
 ```cpp
-class Service {
-public:
-    static Service create(/* params */);
-};
+#include <mutex>
+
+std::mutex mutex;
+int shared_value = 0;
+
+void update() {
+    std::lock_guard<std::mutex> guard(mutex);
+    ++shared_value;
+}
 ```
 
-工厂可组合多个 RAII 组件，并保证对外只暴露“完整对象”。
+## 反模式、测试与评审
 
----
+常见的保证丢失方式：
 
-## 18. RAII 的性能误解
+- 在一个函数里用裸 `new` 分配，在另一个函数里 `delete`；
+- 手工 `lock()`/`unlock()` 包裹可能抛出异常的代码；
+- 析构函数抛出异常，或者静默吞掉释放失败；
+- 两阶段初始化（`T obj; obj.init();`），产生看似可用但不变式未建立的对象；
+- 隐藏的共享所有权让对象存活时间超出预期。
 
-误解：RAII 增加对象数量，会更慢。
+构造函数应当在成功返回前建立类不变式，否则抛出异常。构造过程复杂时，使用返回完整对象（或显式错误包装）的静态工厂，而不是额外的 `init()` 步骤。
 
-现实：
+测试契约，而不只是正常路径：
 
-1. 大多数 RAII 包装器是零/低开销抽象；
-2. 编译器常可消除样板层；
-3. 与泄漏、死锁、异常路径缺陷相比，RAII 成本通常可忽略。
+- 强制构造函数和资源获取失败；
+- 在获取之后、正常释放之前注入异常；
+- 验证析构函数执行且资源在栈展开时释放；
+- 用 sanitizer 检查泄漏和生命周期错误；
+- 检查强保证操作失败后的不变式；
+- 验证移动后的拥有者可析构且为空。
 
-性能结论应以实测为准。
+在编写自定义包装器之前，优先使用 `std::unique_ptr`、`std::shared_ptr`、`std::lock_guard`、`std::scoped_lock`、`std::vector`、`std::string` 和 `std::jthread`（C++20）。`std::jthread` 在析构时请求协作停止并 join，是把 RAII 扩展到需要协议的生存期的好例子。
 
----
+## 参考资料与示例
 
-## 19. 异常中立（Exception-Neutral）
+- [RAII — cppreference](https://en.cppreference.com/w/cpp/language/raii)
+- [Destructors](https://en.cppreference.com/w/cpp/language/destructor)
+- [Exceptions](https://en.cppreference.com/w/cpp/language/exceptions)
+- [std::unique_ptr](https://en.cppreference.com/w/cpp/memory/unique_ptr)
+- [std::lock_guard](https://en.cppreference.com/w/cpp/thread/lock_guard)
+- [std::jthread](https://en.cppreference.com/w/cpp/thread/jthread)
+- 标准条款：`[basic.stc.auto]`、`[class.dtor]`、`[except.ctor]`、
+  `[except.terminate]`、`[res.on.exception.handling]`、`[thread.jthread]`
+- 可运行示例：
+  [raii-and-exception-safety.cpp](../../examples/raii-and-exception-safety.cpp)
+- 相关文章：[所有权与生命周期](所有权与生命周期.md)、
+  [noexcept与移动操作](noexcept与移动操作.md)、
+  [未定义行为](未定义行为.md)
 
-泛型代码应尽量异常中立：
+## 总结
 
-- 不吞异常掩盖错误；
-- 若下层抛异常，上层保持不变式；
-- 与用户类型组合时语义稳定。
-
-RAII 是异常中立设计的地基。
-
----
-
-## 20. 移动后状态
-
-RAII 类型移动后，被移动对象必须仍可析构且保持有效状态。
-典型约定是“空拥有者”。
-
-若移动后状态不清晰，会引入延迟缺陷。
-
----
-
-## 21. 并发语境中的 RAII
-
-RAII 不能替代并发协议设计，
-但它能保证异常路径上的资源释放（如锁释放）具备确定性。
-
-常见安全组合：
-
-1. 进入作用域即构造锁守卫；
-2. 修改共享状态；
-3. 所有出口自动解锁。
-
----
-
-## 22. 如何测试 RAII 合同
-
-建议测试维度：
-
-1. 构造失败路径；
-2. 获取后、释放前插入异常；
-3. Sanitizer 验证无泄漏；
-4. 失败后对象不变式检查。
-
-“没崩溃”不是异常安全证明。
-
----
-
-## 23. 代码评审清单
-
-合并前建议逐项确认：
-
-- [ ] 所有权是否通过类型表达，而非注释假设？
-- [ ] 析构函数是否有效 `noexcept`？
-- [ ] 拷贝/移动策略是否清晰？
-- [ ] 是否所有路径都自动清理？
-- [ ] 各操作异常保证是否说明？
-- [ ] C 资源是否在获取后立即封装？
-
-若任一项模糊，应先重构再优化。
-
----
-
-## 24. 工程准则汇总
-
-1. 默认“一资源一拥有者”；
-2. 优先标准 RAII 类型；
-3. 析构不抛异常；
-4. 强保证采用提交/回滚模式；
-5. 避免两阶段初始化；
-6. 将所有权与生命周期视为 API 契约。
-
----
-
-## 示例
-
-这个主题的可运行版本：
-
-- [raii-and-exception-safety.cpp](../../examples/raii-and-exception-safety.cpp)
-
-## 25. 总结
-
-RAII 把异常路径中的清理问题，从“分支补丁”升级为“类型契约”。
-
-在稳健的 C++ 系统中：
-
-1. 资源由对象拥有；
-2. 所有权转移显式可审查；
-3. 清理行为确定且自动；
-4. 异常保证由设计提供，而非侥幸成立。
-
-当这些条件成立时，异常安全将成为系统可组合性质，而不是事故后补救。
-
-## 另请参阅
-
-- **相关文档：** [所有权与生命周期](所有权与生命周期.md)，[未定义行为](未定义行为.md)，[noexcept与移动操作](noexcept与移动操作.md)
-- **常见陷阱：** [析构函数抛出异常](../../pitfalls/中文版/析构函数抛出异常.md)，[未初始化成员变量](../../pitfalls/中文版/未初始化成员变量.md)
-- **示例：** [raii-and-exception-safety.cpp](../../examples/raii-and-exception-safety.cpp)
+RAII 把清理行为变成类型级保证：构造函数获取、析构函数释放、所有权转移显式化。它即使在控制流因异常离开时也能保证基本保证，但强保证仍需要提交/回滚设计。让析构函数不抛异常，通过显式 API 汇报可恢复失败，并测试失败路径，而不是把“没崩溃”当作异常安全。

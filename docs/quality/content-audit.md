@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 19 short, 91 without a standard reference
+- 19 short, 90 without a standard reference
 
 ## Inventory
 
@@ -73,7 +73,7 @@ the depth pass.
 | `docs/en/pimpl-and-abi-stability.md` | concept | unreviewed | 978 | 7 | 0 | no-std-ref | P2 |
 | `docs/en/prototype-pattern.md` | concept | unreviewed | 300 | 15 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/proxy-pattern.md` | concept | unreviewed | 315 | 17 | 0 | no-std-ref, catalog | P1 |
-| `docs/en/raii-and-exception-safety.md` | concept | unreviewed | 1064 | 7 | 0 | no-std-ref | P0 |
+| `docs/en/raii-and-exception-safety.md` | concept | reviewed | 1137 | 5 | 10 | — | P0 |
 | `docs/en/ranges-pattern.md` | concept | unreviewed | 453 | 2 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/reference-binding-rules.md` | concept | reviewed | 503 | 13 | 10 | — | P0 |
 | `docs/en/repository-pattern.md` | concept | unreviewed | 107 | 3 | 0 | short, no-std-ref, catalog | P1 |

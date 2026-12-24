@@ -29,6 +29,7 @@ REVIEWED = {
     'cpp-memory-model-and-atomics-basics.md',
     'data-race.md',
     'noexcept-and-move-operations.md',
+    'raii-and-exception-safety.md',
     'dangling-lambda-captures.md',
     'dangling-pointer.md',
     'dangling-string-view.md',

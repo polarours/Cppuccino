@@ -56,6 +56,9 @@ readers and for stable references.
 - Rewrote the coroutine lifetime article (en + zh): separated the C++20
   coroutine state contract from borrow/view lifetime, corrected the lambda
   capture hazard, and added ASan-verified examples.
+- Rewrote the RAII and exception-safety article (en + zh): separated
+  deterministic destruction from rollback design, corrected the strong
+  guarantee/commit pattern, and documented failure reporting in destructors.
 - Rewrote the `noexcept` and move-operations article (en + zh): separated the
   exception contract from performance folklore, documented move-if-noexcept
   and conditional specifications, and added compile-checked examples.

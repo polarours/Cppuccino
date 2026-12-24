@@ -1,76 +1,36 @@
 # RAII and Exception Safety
 
-## 1. Introduction
+RAII (Resource Acquisition Is Initialization) binds a resource's lifetime to
+the lifetime of an object. It is a language-level ownership technique, not a
+naming convention and not merely a way to avoid leaks. A constructor acquires
+or takes ownership; the destructor releases it on every normal scope exit and
+during stack unwinding. Exception safety then becomes a property of types and
+invariants instead of a collection of cleanup branches.
 
-Resource Acquisition Is Initialization (RAII) is one of the most fundamental design principles in C++.
-It is not a naming convention and not merely an idiom to “avoid leaks.”
+## What the language guarantees
 
-RAII encodes a stronger invariant:
+RAII rests on deterministic destruction rules:
 
-> resource lifetime is bound to object lifetime, and object lifetime is governed by language semantics.
+- An object with automatic storage duration is destroyed when its scope exits,
+  including when the exit is caused by an exception.
+- Objects in one scope are destroyed in reverse order of construction.
+- If a constructor throws, already-constructed subobjects are destroyed
+  automatically; the object itself is not considered constructed.
+- Destruction during stack unwinding must not let another exception escape.
+  If a destructor throws while another exception is active, `std::terminate`
+  is called. Destructors are implicitly `noexcept(true)` unless a member's
+  destructor can throw.
 
-This matters because exception handling introduces non-linear control flow.
-Without deterministic cleanup, exception paths become correctness hazards.
+These rules do not promise cleanup on every kind of program termination.
+`std::exit`, `std::abort`, and `_Exit` do not unwind automatic objects the way
+a normal return or an exception does. RAII covers scope-based lifetime, not
+process-kill semantics.
 
-This chapter focuses on:
+## The shape of a RAII owner
 
-1. the language guarantees that make RAII reliable,
-2. the relationship between RAII and exception safety levels,
-3. practical design patterns for production C++ code.
-
----
-
-## 2. Scope and Non-Goals
-
-### 2.1 Scope
-
-We cover:
-
-- stack unwinding and deterministic destruction,
-- RAII wrappers for common resource classes,
-- basic/strong/no-throw guarantees,
-- transaction-like commit patterns,
-- common anti-patterns and code review checklists.
-
-### 2.2 Non-Goals
-
-We do not attempt to catalog every standard library utility.
-The target is engineering reasoning, not API memorization.
-
----
-
-## 3. Language Guarantees RAII Relies On
-
-RAII works because C++ gives deterministic destruction rules.
-
-### 3.1 Automatic Storage Duration Objects
-
-Objects with automatic storage duration are destroyed when scope exits,
-regardless of whether exit is normal or via exception.
-
-### 3.2 Reverse Destruction Order
-
-Within a scope, objects are destroyed in reverse order of construction.
-This creates a natural stack discipline for nested resources.
-
-### 3.3 Exception During Unwinding
-
-If stack unwinding is active and another exception escapes a destructor,
-the program calls `std::terminate`.
-
-This is why destructors should be `noexcept` by design.
-
----
-
-## 4. The Core RAII Shape
-
-A robust RAII type typically has:
-
-1. constructor that acquires resource or throws,
-2. destructor that releases resource and never throws,
-3. clear ownership semantics (copy/move policy explicit).
-
-Example:
+An owning type should acquire in its constructor, release in its destructor,
+and make copy/move ownership explicit. A typical move-only file handle looks
+like this:
 
 ```cpp
 #include <cstdio>
@@ -99,8 +59,12 @@ public:
     }
 
     FileHandle& operator=(FileHandle&& other) noexcept {
-        if (this == &other) return *this;
-        if (fp_) std::fclose(fp_);
+        if (this == &other) {
+            return *this;
+        }
+        if (fp_) {
+            std::fclose(fp_);
+        }
         fp_ = other.fp_;
         other.fp_ = nullptr;
         return *this;
@@ -113,59 +77,43 @@ private:
 };
 ```
 
----
+The class is move-only because two owners must not both `fclose` the same
+stream. The moved-from object remains valid and destructible, with a null
+`fp_`. The destructor is best-effort: it ignores `std::fclose`'s return value.
+If the caller needs to know whether flushing or closing failed, the type should
+provide an explicit `close()` operation that reports the error before the
+destructor performs the final cleanup.
 
-## 5. Exception Safety Levels
+Prefer a standard owner such as `std::unique_ptr` when it expresses the
+ownership rule directly. Custom RAII is justified when the resource protocol
+has extra semantics, not merely to avoid typing a deleter.
 
-### 5.1 Basic Guarantee
+## Exception safety levels
 
-Operation may fail, but:
+Exception safety describes what an operation guarantees when it throws:
 
-1. no resource leaks,
-2. object invariants remain valid.
+| Guarantee | After an exception | Typical consequence |
+|---|---|---|
+| Basic | No leaks; every object remains valid and satisfies its invariants | State may have changed, but the program can continue |
+| Strong | The operation has no observable effect: it either succeeds fully or rolls back | Transactional update |
+| No-throw | The operation does not throw | Destructors, swaps, low-level primitives |
 
-### 5.2 Strong Guarantee
+RAII makes the basic guarantee structural: if acquisition succeeds, destruction
+runs on every scope exit. It does **not** automatically provide the strong
+guarantee. A partially applied mutation still needs a commit protocol.
 
-Operation is transactional:
-
-- either succeeds completely,
-- or has no observable effect.
-
-### 5.3 No-Throw Guarantee
-
-Operation promises not to throw.
-Often required for destructors, swaps, and low-level infrastructure primitives.
-
-RAII enables these guarantees structurally,
-but does not automatically imply strong guarantee without proper algorithm design.
-
----
-
-## 6. RAII as a Structural Primitive, Not a Complete Policy
-
-RAII ensures cleanup.
-It does not alone define rollback semantics for partially applied mutations.
-
-For strong guarantee, operations often need:
-
-1. shadow state construction,
-2. commit step,
-3. non-throwing swap or pointer flip.
-
----
-
-## 7. Strong Guarantee via Commit Pattern
-
-Illustrative pattern:
+The standard commit pattern builds the new state separately, then replaces the
+old state with a non-throwing swap:
 
 ```cpp
+#include <utility>
 #include <vector>
 
 class Buffer {
 public:
     void replace_all(const std::vector<int>& src) {
-        std::vector<int> tmp = src; // may throw
-        data_.swap(tmp);             // no-throw for vector swap in usual alloc scenarios
+        std::vector<int> tmp = src; // may throw; data_ is untouched
+        data_.swap(tmp);             // no-throw with std::allocator
     }
 
 private:
@@ -173,289 +121,146 @@ private:
 };
 ```
 
-If copy construction of `tmp` throws, `data_` remains unchanged.
+If copying into `tmp` throws, `data_` is unchanged. If the swap is
+non-throwing, the replacement commits atomically with respect to
+`replace_all`. The guarantee is conditional on the operations actually being
+non-throwing; a custom allocator whose `swap` can throw would break this
+argument. `std::vector::swap` is noexcept for the default allocator, but do not
+assume that for every allocator-aware type.
 
----
+## Ownership, borrowing, and standard RAII types
 
-## 8. `noexcept` and RAII Destructors
+Use the narrowest ownership model that expresses the design:
 
-Destructors should be non-throwing in practice.
-If resource release may fail,
-report error through explicit API (`close()`, status object, logging),
-not via throwing destructor.
+- **Unique ownership:** `std::unique_ptr`, file-handle wrappers, and
+  `std::lock_guard`/`std::scoped_lock`.
+- **Shared ownership:** `std::shared_ptr` when lifetime is genuinely shared;
+  use `std::weak_ptr` to break cycles and avoid retaining objects accidentally.
+- **Borrowing:** references and non-owning pointers do not release anything.
+  Borrowed values must not outlive their owner.
 
-Pattern:
-
-```cpp
-class Socket {
-public:
-    void close();          // explicit, can report errors
-    ~Socket() noexcept;    // best-effort cleanup path
-};
-```
-
----
-
-## 9. Ownership Models and RAII Types
-
-### 9.1 Unique Ownership
-
-Use `std::unique_ptr`, file-handle wrappers, lock guards.
-
-### 9.2 Shared Ownership
-
-Use `std::shared_ptr` when ownership is genuinely shared.
-Avoid using shared ownership to hide unclear design.
-
-### 9.3 Borrowing
-
-Borrowing references/pointers should not perform cleanup.
-Only owners release resources.
-
----
-
-## 10. Standard RAII Wrappers You Should Prefer
-
-1. `std::unique_ptr` for heap ownership.
-2. `std::shared_ptr` for explicit shared lifetime graphs.
-3. `std::lock_guard` / `std::scoped_lock` for mutex ownership.
-4. `std::vector` / `std::string` for dynamic storage.
-5. `std::jthread` (C++20) for thread lifecycle with cooperative stop support.
-
-Prefer these before writing custom wrappers.
-
----
-
-## 11. Lock RAII and Exception Safety
-
-```cpp
-#include <mutex>
-
-std::mutex m;
-int shared_value = 0;
-
-void update() {
-    std::lock_guard<std::mutex> guard(m);
-    ++shared_value; // the lock is still released if an exception is thrown later
-}
-```
-
-Without RAII lock guard, early returns and exceptions easily create deadlocks.
-
----
-
-## 12. Multi-Resource Acquisition
-
-When multiple resources are needed,
-prefer constructing independent RAII objects in sequence.
-
-If acquisition of resource N fails,
-already-constructed RAII objects automatically release resources 1..N-1.
-
-This avoids hand-written cleanup ladders.
-
----
-
-## 13. Partial Construction and Invariants
-
-If constructor throws,
-fully constructed subobjects are destroyed automatically.
-
-Design guideline:
-
-1. establish class invariant by end of successful constructor,
-2. avoid “half-valid but usable” states,
-3. put ownership members in types that self-clean.
-
----
-
-## 14. RAII for C APIs
-
-Many production codebases interface with C libraries.
-RAII wrappers are critical here.
-
-Example pointer with custom deleter:
+For C resources, wrap the raw handle immediately after acquisition with a
+custom deleter. The wrapper must not leave a window in which an exception can
+leak the raw handle:
 
 ```cpp
 #include <memory>
+#include <stdexcept>
 
 extern "C" {
-    struct CHandle;
-    CHandle* c_open();
-    void c_close(CHandle*);
+    struct CHandle { int fd; };
+    // Stubs keep this snippet self-contained; a real project links its C library.
+    CHandle* c_open() { return new CHandle{0}; }
+    void c_close(CHandle* handle) { delete handle; }
 }
 
-using CHandlePtr = std::unique_ptr<CHandle, void(*)(CHandle*)>;
+using CHandlePtr = std::unique_ptr<CHandle, void (*)(CHandle*)>;
 
 CHandlePtr make_handle() {
     CHandle* raw = c_open();
-    if (!raw) throw std::runtime_error("c_open failed");
+    if (!raw) {
+        throw std::runtime_error("c_open failed");
+    }
     return CHandlePtr(raw, &c_close);
 }
 ```
 
----
+Multiple resources should be acquired into independent RAII objects one after
+another. If the Nth acquisition throws, the already-constructed objects are
+destroyed and release resources 1 through N-1. This is safer than a handwritten
+cleanup ladder with one `goto` or `if` per failure point.
 
-## 15. Common Anti-Patterns
+## Destructors, `noexcept`, and failure reporting
 
-1. Raw `new` in one function, `delete` in another distant function.
-2. Manual lock/unlock around code that can throw.
-3. Destructors that throw exceptions.
-4. Hidden shared ownership causing retention cycles.
-5. “Two-phase init” that requires separate `init()` after constructor.
-
-Each anti-pattern weakens exception safety guarantees.
-
----
-
-## 16. Two-Phase Initialization: Why It Is Risky
-
-Pattern:
+A destructor is the last chance to release a resource. Throwing from it is
+dangerous because another exception may already be unwinding the stack; two
+simultaneously active exceptions call `std::terminate`. Keep destructors
+effectively `noexcept` and move fallible reporting into an explicit API:
 
 ```cpp
-class Bad {
+class Socket {
 public:
-    Bad();
-    void init(); // may fail
+    // Explicit close can report a failure to the caller.
+    void close() noexcept;
+    // Destructor performs a best-effort cleanup only.
+    ~Socket() noexcept;
 };
 ```
 
-This can create objects that exist but are not usable.
+This does not mean ignoring resource-release failures. It means deciding who
+can handle them. A destructor can log or record a diagnostic, but a caller that
+needs to react to `close` failure must call `close()` while the object is still
+alive.
 
-Prefer:
-
-1. constructor that establishes invariant or throws,
-2. factory function returning fully formed object.
-
----
-
-## 17. Factories and Error Reporting
-
-When constructors become too complex,
-use static factory functions:
+The same reasoning applies to locks and other scoped guards. A guard makes
+unlock happen on normal return, early return, and exception paths. RAII does
+not design the synchronization protocol; it guarantees that the release
+operation is not skipped:
 
 ```cpp
-class Service {
-public:
-    static Service create(/* params */); // throws or returns expected-like wrapper
-};
+#include <mutex>
+
+std::mutex mutex;
+int shared_value = 0;
+
+void update() {
+    std::lock_guard<std::mutex> guard(mutex);
+    ++shared_value;
+}
 ```
 
-Factory can orchestrate multiple RAII components while preserving single-point invariant establishment.
+## Anti-patterns, testing, and review
 
----
+Common ways to lose the guarantees:
 
-## 18. RAII and Performance Myths
+- allocating with raw `new` in one function and deleting in another;
+- manual `lock()`/`unlock()` around code that can throw;
+- throwing destructors or destructors that silently swallow failures;
+- two-phase initialization (`T obj; obj.init();`) that leaves a usable-looking
+  object without its invariant;
+- hidden shared ownership that keeps objects alive longer than intended.
 
-Myth: RAII is slower because of extra objects.
+A constructor should establish the class invariant by the time it returns
+successfully, or throw. When construction is complex, use a static factory that
+returns a fully formed object (or an explicit error wrapper) rather than a
+separate `init()` step.
 
-Reality:
+Test the contract, not just the happy path:
 
-1. wrappers are usually zero/low-overhead abstractions,
-2. compiler optimizations eliminate trivial scaffolding,
-3. cost of correctness bugs typically dominates micro-overhead.
+- force constructor and resource-acquisition failures;
+- inject an exception after acquisition and before normal release;
+- verify destructors run and resources are released on unwinding;
+- run sanitizers for leaks and lifetime errors;
+- check invariants after a failed strong-guarantee operation;
+- verify moved-from owners are destructible and empty.
 
-Measure before assuming overhead.
+Use `std::unique_ptr`, `std::shared_ptr`, `std::lock_guard`,
+`std::scoped_lock`, `std::vector`, `std::string`, and `std::jthread` (C++20)
+before writing a custom wrapper. `std::jthread` requests cooperative stop and
+joins on destruction; it is a good example of extending RAII to a lifetime
+that requires a protocol.
 
----
+## References and example
 
-## 19. Exception-Neutral Generic Code
+- [RAII — cppreference](https://en.cppreference.com/w/cpp/language/raii)
+- [Destructors](https://en.cppreference.com/w/cpp/language/destructor)
+- [Exceptions](https://en.cppreference.com/w/cpp/language/exceptions)
+- [std::unique_ptr](https://en.cppreference.com/w/cpp/memory/unique_ptr)
+- [std::lock_guard](https://en.cppreference.com/w/cpp/thread/lock_guard)
+- [std::jthread](https://en.cppreference.com/w/cpp/thread/jthread)
+- Standard clauses: `[basic.stc.auto]`, `[class.dtor]`, `[except.ctor]`,
+  `[except.terminate]`, `[res.on.exception.handling]`, `[thread.jthread]`
+- Runnable example:
+  [raii-and-exception-safety.cpp](../../examples/raii-and-exception-safety.cpp)
+- Related: [Ownership and Lifetime](ownership-and-lifetime.md),
+  [Noexcept and Move Operations](noexcept-and-move-operations.md),
+  [Undefined Behavior](undefined-behavior.md)
 
-Generic code should generally be exception-neutral:
+## Summary
 
-- it does not swallow errors silently,
-- it preserves invariants if called operations throw,
-- it composes with user-provided types.
-
-RAII is foundational to exception neutrality.
-
----
-
-## 20. Moved-From States and RAII
-
-Moved-from objects must remain valid and destructible.
-RAII wrappers should define clear moved-from behavior,
-typically “empty owner” state.
-
-Ambiguous moved-from semantics often cause latent bugs.
-
----
-
-## 21. Concurrency Context
-
-RAII does not replace synchronization design,
-but it guarantees release semantics even on exceptional exits.
-
-Typical safe combination:
-
-1. lock via RAII guard,
-2. mutate state,
-3. unlock automatically on all exits.
-
----
-
-## 22. Testing RAII Contracts
-
-Recommended tests:
-
-1. force constructor failure paths,
-2. inject exceptions between acquisition and normal release,
-3. verify no leaks via sanitizers,
-4. verify post-failure invariants remain valid.
-
-“No crash” is insufficient proof.
-
----
-
-## 23. Review Checklist
-
-Before merging resource-owning code:
-
-- [ ] Is ownership represented by types, not comments?
-- [ ] Are destructors effectively `noexcept`?
-- [ ] Are copy/move semantics explicit and correct?
-- [ ] Is cleanup automatic on all control paths?
-- [ ] Are strong/basic guarantees documented per operation?
-- [ ] Are C resources wrapped immediately after acquisition?
-
-If any item is unclear, redesign before optimization.
-
----
-
-## 24. Practical Guidelines Summary
-
-1. Bind every owning resource to exactly one RAII owner by default.
-2. Use standard library RAII types first.
-3. Keep destructors non-throwing.
-4. Use commit/rollback patterns for strong guarantee.
-5. Avoid two-phase initialization for required invariants.
-6. Treat ownership and lifetime as first-class API contracts.
-
----
-
-## Example
-
-A runnable version of this topic:
-
-- [raii-and-exception-safety.cpp](../../examples/raii-and-exception-safety.cpp)
-
-## 25. Conclusion
-
-RAII transforms exception handling from ad-hoc cleanup logic into type-level correctness.
-
-In robust C++ systems:
-
-1. resources are owned by objects,
-2. ownership transfer is explicit,
-3. cleanup is deterministic,
-4. exception guarantees are designed, not accidental.
-
-When these conditions are met,
-exception safety becomes a composable property of architecture,
-not a fragile afterthought in control-flow branches.
-
-## See Also
-
-- **Related docs:** [Ownership and Lifetime](ownership-and-lifetime.md), [Undefined Behavior](undefined-behavior.md), [Noexcept and Move Operations](noexcept-and-move-operations.md)
-- **Pitfalls:** [Throwing from Destructor](../../pitfalls/en/throwing-from-destructor.md), [Uninitialized Members](../../pitfalls/en/uninitialized-members.md)
-- **Examples:** [raii-and-exception-safety.cpp](../../examples/raii-and-exception-safety.cpp)
+RAII turns cleanup into a type-level guarantee: acquisition in a constructor,
+release in a destructor, and explicit ownership transfer. It secures the basic
+guarantee even when control flow leaves by exception, but the strong guarantee
+still requires a commit/rollback design. Keep destructors non-throwing, report
+recoverable failures through explicit APIs, and test failure paths rather than
+assuming that "no crash" means "exception safe".
