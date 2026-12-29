@@ -30,6 +30,7 @@ REVIEWED = {
     'data-race.md',
     'noexcept-and-move-operations.md',
     'raii-and-exception-safety.md',
+    'the-true-semantics-of-const.md',
     'dangling-lambda-captures.md',
     'dangling-pointer.md',
     'dangling-string-view.md',

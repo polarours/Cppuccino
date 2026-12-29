@@ -1,45 +1,32 @@
-# The True Semantics of const
+# The True Semantics of `const`
 
-## Introduction
+`const` is a type-level restriction, not a promise that an object is
+"immutable" in every possible sense. It is enforced by the compiler for the
+access path it qualifies: through a `const` pointer, reference, or member
+function, non-`mutable` subobjects cannot be modified. That guarantee is
+stronger than a comment and weaker than a claim about the whole program.
 
-In C++, `const` is often misunderstood as "object cannot be modified".
-This understanding is not wrong, but very incomplete. More accurately, `const` is an interface-level commitment (interface contract):
+## What `const` actually constrains
 
-> In one sentence: I guarantee to the caller: the observable state of the object through this interface will not change.
-
-## What is const?
-
-### Logical State vs Physical State
-
-Before discussing `const`, we must distinguish between two levels of "state":
-
-- **Logical state**
-  - Refers to the behavior and attributes that the object exhibits externally. For example, the logical state of a counter object is its current count value.
-- **Physical state**
-  - Refers to the actual data storage and implementation details inside the object. For example, a counter object may have some cache variables or auxiliary data structures that are part of its physical state.
-
-The division of logical states is essentially a **designer's subjective decision**, not a requirement imposed by the language or compiler.
-
-Common rules of thumb are:
-- If a change to a member makes an **external observer perceive that the object has "changed"** → it belongs to logical state.
-- If the change is **purely implementation details, caching, debugging information, statistical counts, etc., and external users should not depend on it** → it can be classified as physical state.
-- The most classic use case for mutables is allowing modification of physical state in `const` methods without violating the invariance of logical states.
-
-`const` constrains the logical state, not whether physical memory is written to.
-
-Let's consider the following example:
+A `const` object cannot be modified through that object's name except for its
+`mutable` subobjects. A `const` member function treats `this` as a pointer to
+a const-qualified object, so it cannot assign to ordinary data members or
+call non-const member functions on them. `mutable` members are the explicit
+exception: they may be changed even when the containing object is accessed
+through a `const` path.
 
 ```cpp
+#include <iostream>
+
 class Counter {
 public:
     void increment() {
         ++count_;
-        cache_valid_ = false;
     }
 
     int getCount() const {
         if (!cache_valid_) {
-            cached_value_ = count_; // Modify physical state (for caching only), logical state count_ unchanged
+            cached_value_ = count_;
             cache_valid_ = true;
         }
         return cached_value_;
@@ -47,84 +34,165 @@ public:
 
 private:
     int count_ = 0;
-
-    // The following members do not belong to logical state
-    // mutable does not break const, but is used to explicitly mark: this member does not belong to the object's logical state.
     mutable bool cache_valid_ = false;
     mutable int cached_value_ = 0;
 };
 
 int main() {
-    Counter c;
-    c.increment();
-    int value = c.getCount(); // Accessed through const method
-    return 0;
+    Counter counter;
+    counter.increment();
+    std::cout << counter.getCount() << '\n';
 }
 ```
 
-In this example, the `getCount` method is declared as `const`, meaning it does not modify the logical state of the `Counter` object (i.e., `count_`). However, it does modify the member variables `cache_valid_` and `cached_value_`, which are part of the physical state.
+`getCount()` is a `const` member function, yet it writes the `mutable` cache.
+The compiler accepts that because `cache_valid_` and `cached_value_` are
+explicitly marked. `count_` is not `mutable`, so `getCount()` cannot change
+the counter's value.
 
-> Note: The division between logical and physical state is not language-enforced, but rather a design concept. In actual projects, reasonable division helps performance optimization and interface design.
-> The examples above demonstrate positive use cases for mutable. Of course, mutable can also be misused: it is an escape hatch, not a habit. If a member can be `const`, it should be, and a `mutable` member is worth a comment saying why it has to be one.
+`const` is not a statement that the bytes occupied by the object never change.
+It is a restriction on the access path. The class above does not make its
+cache thread-safe: two threads calling `getCount()` through the same object
+can race on the mutable fields. `const` never implies "safe to call
+concurrently". Synchronization must be designed separately.
 
-### The True Meaning of const
+## Logical state, physical state, and `mutable`
 
-When we use `const` to modify an object, we are telling the compiler and reader: "Through this interface, I promise not to modify the logical state of this object." This does not mean that the object's physical state is completely immutable. For example, some member variables might be marked as `mutable`, allowing them to be modified in `const` methods.
+Designers often describe an object as having:
 
-Let's look at the following example:
+- **logical state**: the externally observable value or behavior;
+- **physical state**: implementation details such as capacity, caches, or
+  diagnostics.
 
-```cpp
-class Example {
-public:
-    int getValue() const {
-        accessCount++; // Allowed to modify, because accessCount is mutable
-        return value;
-    }
-private:
-    int value = 42;
-    mutable int accessCount = 0; // This member can be modified in const methods
-};
-```
+That distinction is useful, but it is a design model, not a language rule.
+The compiler knows which members are `mutable`; it does not know which members
+are semantically important to your users. A `const` member function can call a
+non-const function on a pointer member, write a global, perform I/O, or modify
+a `mutable` field; the compiler cannot infer that all those effects preserve
+your intended logical state.
 
-In this example, `accessCount` is declared as `mutable`, so even though in the `getValue` method (which is `const`), we can still modify `accessCount`. This shows that `const` does not mean all members of an object are immutable, but emphasizes the invariance of the logical state.
+Use `mutable` only for state that is genuinely an implementation detail, such
+as a lazily computed cache or instrumentation counter. Document why the member
+is mutable and how concurrent access is handled. A `mutable` member is not a
+license to hide a meaningful state change behind a `const` method.
 
-## In-depth Analysis of const Design Philosophy
+## Const at the type level
 
-### Interface Contract
-
-In C++, "interface contract" is a design concept that emphasizes clearly specifying the behavior norms of objects or functions to users through function signatures, type modifiers, class interfaces, etc. Simply put, it's "what I promise to do and not do through this interface".
-In the context of `const`, this contract means: when accessing an object through a `const` interface, the caller can rely on the fact that this interface will not change the semantic state (logical state) of the object.
-
-> Of course, interface contracts are not limited to `const`; they also include other aspects, such as exception safety guarantees, thread safety guarantees, etc.
-
-### Performance Optimization
-
-Using `const` can also help the compiler perform optimizations. Because the compiler knows that certain objects will not be modified, it can be more aggressive with optimizations, such as caching results, eliminating unnecessary copies, etc.
-
-For example, we can write a simple test program to compare the performance difference between const and non-const methods. The specific demonstration code can be found in [const-vs-non-const.cpp](../../examples/const-vs-non-const.cpp).
-
-### Code Readability and Maintainability
-
-Using `const` can improve code readability and maintainability. By clearly marking which objects are not modifiable, developers can more easily understand the intent of the code and reduce misuse and errors.
-
-For example:
+The position of `const` matters:
 
 ```cpp
-void printValue(const int& value) {
-    std::cout << value << std::endl;
+void inspect(const int& value) {
+    (void)value;
+}
+
+int main() {
+    int x = 0;
+
+    const int* p1 = &x;        // pointer to const int
+    int* const p2 = &x;        // const pointer to int
+    const int* const p3 = &x;  // const pointer to const int
+
+    inspect(x);
+    (void)p1;
+    (void)p2;
+    (void)p3;
 }
 ```
 
-In this example, `const int& value` clearly indicates that the `printValue` function will not modify the passed parameter, which helps the caller understand the function's behavior.
+- `const int*` means the pointee cannot be modified through this pointer;
+  the pointer itself can be reassigned.
+- `int* const` means the pointer cannot be reassigned; the pointee can be
+  modified through it.
+- `const int* const` combines both restrictions.
+- `const T&` binds to temporaries and avoids copies, and prevents mutation
+  through that reference. A `const` value parameter at the top level is part
+  of the function definition but does not distinguish overloads.
 
-## Example
+`const` overloads are common for containers: a non-const `operator[]` may
+return a mutable reference, while a const overload returns a const reference.
+The constness of `*this` selects the overload and determines what the caller
+can do with the result.
 
-A runnable version of this topic:
+`const` is also not `constexpr`. A `const` object may be initialized at
+runtime and can still contain mutable state; a `constexpr` object is usable in
+constant expressions and is implicitly const. Use `constexpr` for compile-time
+values and `consteval` for immediate functions; use `const` for runtime
+read-only interfaces.
 
-- [const-vs-non-const.cpp](../../examples/const-vs-non-const.cpp)
+## Casting `const` away
+
+`const_cast` removes a const qualifier from a pointer or reference. It is
+sometimes required to interoperate with a C API that takes a non-const pointer
+while the underlying object is documented not to be modified. That is a
+different situation from mutating an object that was originally defined as
+`const`.
+
+Modifying an object that was originally declared `const` through a
+`const_cast` is undefined behavior. The compiler may place such an object in
+read-only memory or assume that its value does not change. Calling a non-const
+member function through a `const_cast` is safe only if that function does not
+actually modify a non-mutable subobject and the object's lifetime and storage
+permit the access. Review the actual object definition, not just the local
+type.
+
+Prefer a `const`-correct API, a `mutable` implementation detail, or an
+explicit ownership transfer over casting constness away.
+
+## Performance, readability, and API design
+
+`const` on a reference parameter communicates that the function does not
+modify the argument through that reference, and it lets callers pass
+temporaries without an extra copy. `const` member functions make the read-only
+part of an interface visible and allow const objects to be used where a
+read-only view is expected. These are primarily correctness and API benefits.
+
+Do not assume that a `const` member function is faster than a non-const one.
+`const` is not a purity annotation: a const method can perform I/O, mutate
+mutable members, or call functions with side effects. A compiler may optimize
+a particular const object when it can see the whole definition and prove no
+modification, but a benchmark comparing two identical methods with different
+const qualifiers is not a meaningful test of the language. In fact, a benchmark
+of `const` versus non-const methods can easily measure noise or inlining
+decisions rather than constness.
+
+A const-qualified interface is valuable when it accurately describes what the
+function does to the object it receives. An inaccurate const method is worse
+than an honest non-const one because it misleads callers and reviewers.
+
+## Example, review checklist, and references
+
+- Runnable example:
+  [const-vs-non-const.cpp](../../examples/const-vs-non-const.cpp)
+- Related: [References and Binding Rules](reference-binding-rules.md),
+  [RAII and Exception Safety](raii-and-exception-safety.md),
+  [Noexcept and Move Operations](noexcept-and-move-operations.md)
+
+Review checklist:
+
+- [ ] Does every `const` member function avoid changing non-mutable state?
+- [ ] Is every `mutable` member documented as physical state, with a
+      synchronization rule if it can be shared?
+- [ ] Are pointer/reference const levels placed intentionally?
+- [ ] Is `const_cast` used only at a documented C-API boundary, never to
+      modify an originally const object?
+- [ ] Does the API communicate read-only intent without claiming thread safety
+      or a performance guarantee?
+
+References:
+
+- [const qualifier](https://en.cppreference.com/w/cpp/language/cv)
+- [const member functions](https://en.cppreference.com/w/cpp/language/member_functions)
+- [mutable](https://en.cppreference.com/w/cpp/language/data_members#mutable)
+- [const_cast](https://en.cppreference.com/w/cpp/language/const_cast)
+- [constexpr](https://en.cppreference.com/w/cpp/language/constexpr)
+- Standard clauses: `[dcl.type.cv]`, `[class.this]`, `[expr.const.cast]`,
+  `[dcl.constexpr]`
 
 ## Summary
 
-- `const` is not "object immutable", but an interface contract that promises not to modify the object's logical state.
-- Distinguishing between logical state and physical state helps understand the true meaning of `const`.
-- Using `const` can improve code performance, readability, and maintainability.
+`const` is a compiler-enforced restriction on an access path, not a claim that
+an object can never change. `mutable` is an explicit escape hatch for physical
+state, `const_cast` is not a way to modify an originally const object, and
+`const` says nothing by itself about thread safety or speed. Use it to express
+read-only interfaces precisely, and keep the design contract about logical
+state explicit in documentation and review.

@@ -1,51 +1,44 @@
 // examples/const-vs-non-const.cpp
-// Demonstrates the performance difference between const and non-const methods.
+// Demonstrates the interface meaning of const, not a performance shortcut.
 // Compile with: g++ -std=c++17 -o const_vs_non_const const-vs-non-const.cpp
-
+//
+// const does not make a member function faster. It restricts what the
+// function may change through its const-qualified access path.
 
 #include <iostream>
-#include <chrono>
+#include <string>
 
-class Data {
+class Counter {
 public:
-    // The sum of a million numbers does not fit in an int: 0 + 1 + ... +
-    // 999999 is 499999500000, which overflows a 32 bit signed integer.
-    // An overflow there is undefined behaviour, not a wrap-around.
-    long long compute() const {
-        long long sum = 0;
-        for (int i = 0; i < 1000000; ++i) {
-            sum += i;
-        }
-        return sum;
+    void increment() {
+        ++count_;
     }
 
-    long long computeNonConst() {
-        long long sum = 0;
-        for (int i = 0; i < 1000000; ++i) {
-            sum += i;
-        }
-        return sum;
+    int count() const {
+        return count_;
     }
+
+    void print(const std::string& label) const {
+        std::cout << label << count_ << '\n';
+    }
+
+private:
+    int count_ = 0;
 };
 
-// g++ -std=c++17 -o const_vs_nonconst const_vs_nonconst.cpp && ./const_vs_nonconst
+void increment(Counter& counter) {
+    counter.increment();
+}
+
+int read(const Counter& counter) {
+    return counter.count();
+}
+
 int main() {
-    Data data;
+    Counter counter;
+    increment(counter);
 
-    auto startConst = std::chrono::high_resolution_clock::now();
-    for (int i = 0; i < 100; ++i) {
-        data.compute(); 
-    }
-    auto endConst = std::chrono::high_resolution_clock::now();
-
-    auto startNonConst = std::chrono::high_resolution_clock::now();
-    for (int i = 0; i < 100; ++i) {
-        data.computeNonConst(); 
-    }
-    auto endNonConst = std::chrono::high_resolution_clock::now();
-
-    std::chrono::duration<double, std::milli> constDuration = endConst - startConst;
-    std::chrono::duration<double, std::milli> nonConstDuration = endNonConst - startNonConst;
-    std::cout << "Const method duration: " << constDuration.count() << " ms\n";
-    std::cout << "Non-const method duration: " << nonConstDuration.count() << " ms\n";
+    const Counter& view = counter;
+    view.print("count=");
+    std::cout << "read=" << read(view) << '\n';
 }

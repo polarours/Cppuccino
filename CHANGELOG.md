@@ -56,6 +56,9 @@ readers and for stable references.
 - Rewrote the coroutine lifetime article (en + zh): separated the C++20
   coroutine state contract from borrow/view lifetime, corrected the lambda
   capture hazard, and added ASan-verified examples.
+- Rewrote the `const` semantics article (en + zh): replaced the performance
+  framing with type-level guarantees, added pointer/reference levels,
+  mutable/thread-safety caveats, and `const_cast` undefined-behavior rules.
 - Rewrote the RAII and exception-safety article (en + zh): separated
   deterministic destruction from rollback design, corrected the strong
   guarantee/commit pattern, and documented failure reporting in destructors.

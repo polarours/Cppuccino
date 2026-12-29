@@ -23,7 +23,7 @@ the depth pass.
 
 - 108 English documents
 - 1 verified, 35 priority P0
-- 19 short, 90 without a standard reference
+- 19 short, 89 without a standard reference
 
 ## Inventory
 
@@ -91,7 +91,7 @@ the depth pass.
 | `docs/en/template-instantiation-and-two-phase-lookup.md` | concept | unreviewed | 888 | 9 | 0 | no-std-ref | P2 |
 | `docs/en/template-method-pattern.md` | concept | unreviewed | 364 | 13 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/testing-patterns.md` | concept | unreviewed | 425 | 6 | 0 | no-std-ref, catalog | P1 |
-| `docs/en/the-true-semantics-of-const.md` | concept | unreviewed | 778 | 3 | 0 | no-std-ref | P0 |
+| `docs/en/the-true-semantics-of-const.md` | concept | reviewed | 1102 | 2 | 9 | — | P0 |
 | `docs/en/type-object-pattern.md` | concept | unreviewed | 329 | 2 | 0 | no-std-ref, catalog | P1 |
 | `docs/en/undefined-behavior.md` | concept | reviewed | 1640 | 6 | 14 | — | P0 |
 | `docs/en/understanding-forwarding-references-and-perfect-forwarding.md` | concept | unreviewed | 1113 | 10 | 0 | no-std-ref | P0 |
